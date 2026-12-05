@@ -3,7 +3,9 @@ const sharedTransform = {
     'ts-jest',
     {
       useESM: true,
+      isolatedModules: true,
       tsconfig: {
+        target: 'ES2022',
         module: 'NodeNext',
         moduleResolution: 'NodeNext',
         strict: true,
