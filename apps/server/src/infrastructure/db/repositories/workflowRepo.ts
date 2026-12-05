@@ -214,6 +214,22 @@ export class WorkflowRepository {
     return row ? this.mapRow(row) : null;
   }
 
+  async getOpenProposalForSession(
+    merchantId: string,
+    sessionId: string,
+  ): Promise<WorkflowRecord | null> {
+    const row = await this.conn.db
+      .selectFrom('workflows')
+      .selectAll()
+      .where('merchant_id', '=', merchantId)
+      .where('session_id', '=', sessionId)
+      .where('state', 'in', ['AWAITING_CONFIRMATION', 'AWAITING_APPROVAL'])
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row ? this.mapRow(row) : null;
+  }
+
   private mapRow(row: {
     id: string;
     merchant_id: string;

@@ -25,13 +25,7 @@ export class SessionManager {
     return this.sessions.size;
   }
 
-  async openSession(params: {
-    merchantId: string;
-    userId: string;
-    role: UserRole;
-    previousSessionId?: string;
-    sendEvent: (evt: ServerWsEvent) => void;
-  }): Promise<ActiveVoiceSession> {
+  private assertSessionCapacity(merchantId: string): void {
     if (this.sessions.size >= this.maxConcurrentSessions) {
       throw new DomainError({
         code: 'RATE_LIMITED',
@@ -39,7 +33,7 @@ export class SessionManager {
       });
     }
     const merchantActive = [...this.sessions.values()].filter(
-      (s) => s.merchantId === params.merchantId,
+      (s) => s.merchantId === merchantId,
     ).length;
     if (merchantActive >= this.maxSessionsPerMerchant) {
       throw new DomainError({
@@ -47,6 +41,16 @@ export class SessionManager {
         safeMessage: 'Merchant active session limit reached.',
       });
     }
+  }
+
+  async openSession(params: {
+    merchantId: string;
+    userId: string;
+    role: UserRole;
+    previousSessionId?: string;
+    sendEvent: (evt: ServerWsEvent) => void;
+  }): Promise<ActiveVoiceSession> {
+    this.assertSessionCapacity(params.merchantId);
 
     const sessionId = this.resolveSessionId(
       params.merchantId,
@@ -59,9 +63,14 @@ export class SessionManager {
       this.sessions.delete(sessionId);
     }
 
+    const openWf = params.previousSessionId
+      ? await this.executor.workflows.getOpenProposalForSession(params.merchantId, sessionId)
+      : null;
     const handleKey = `${params.merchantId}:${params.userId}:${sessionId}`;
     const resumeHandle = this.resumptionHandles.get(handleKey);
     const live = this.createLiveAdapter();
+    const effectiveHandle =
+      live.getMode() === 'scripted' && openWf ? `proposal:${openWf.id}` : resumeHandle;
     const voiceSession = new ActiveVoiceSession({
       sessionId,
       merchantId: params.merchantId,
@@ -74,7 +83,7 @@ export class SessionManager {
       onClosed: () => this.sessions.delete(sessionId),
     });
 
-    await voiceSession.start(resumeHandle);
+    await voiceSession.start(effectiveHandle);
     this.sessions.set(sessionId, voiceSession);
     params.sendEvent({
       type: 'session_ready',
@@ -83,7 +92,37 @@ export class SessionManager {
       ...(params.previousSessionId ? { resumedFrom: params.previousSessionId } : {}),
       adapterMode: live.getMode(),
     });
+    if (openWf) {
+      this.emitResumedProposal(openWf, params.sendEvent);
+    }
     return voiceSession;
+  }
+
+  private emitResumedProposal(
+    openWf: Awaited<ReturnType<ToolExecutor['workflows']['getOpenProposalForSession']>>,
+    sendEvent: (evt: ServerWsEvent) => void,
+  ): void {
+    if (!openWf) return;
+    sendEvent({
+      type: 'proposal_updated',
+      proposal: {
+        workflowId: openWf.id,
+        type: openWf.type,
+        state: openWf.state,
+        customerId: openWf.customerId,
+        customerName:
+          typeof openWf.proposalJson.customerName === 'string'
+            ? openWf.proposalJson.customerName
+            : null,
+        lines: [],
+        totalPaise: openWf.totalPaise,
+        balanceAfterPaise: null,
+        readbackText: openWf.readbackText,
+      },
+    });
+    if (openWf.state === 'AWAITING_CONFIRMATION') {
+      sendEvent({ type: 'agent_status', status: 'AWAITING_CONFIRMATION' });
+    }
   }
 
   private resolveSessionId(merchantId: string, userId: string, previousSessionId?: string): string {

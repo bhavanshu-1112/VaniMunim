@@ -24,9 +24,15 @@ export class ScriptedLiveAdapter implements LiveSession {
     return 'scripted';
   }
 
-  async connect(callbacks: LiveSessionCallbacks): Promise<void> {
+  async connect(callbacks: LiveSessionCallbacks, resumeHandle?: string): Promise<void> {
     this.callbacks = callbacks;
-    callbacks.onSessionResumptionUpdate(`scripted-handle-${Date.now()}`, true);
+    if (resumeHandle && resumeHandle.startsWith('proposal:')) {
+      this.openProposalId = resumeHandle.slice('proposal:'.length);
+    }
+    callbacks.onSessionResumptionUpdate(
+      this.openProposalId ? `proposal:${this.openProposalId}` : `scripted-handle-${Date.now()}`,
+      true,
+    );
   }
 
   sendAudioChunk(base64Pcm16k: string): void {
