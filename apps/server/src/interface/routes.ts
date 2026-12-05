@@ -5,6 +5,7 @@ import type { SessionManager } from '../application/sessionManager.js';
 import { DomainError, toSafeErrorPayload } from '../domain/index.js';
 import { toInt, type DbConnection } from '../infrastructure/db/connection.js';
 import { hashSensitive } from '../infrastructure/db/seedCustomers.js';
+import { UsageMetricsRepository } from '../infrastructure/db/repositories/usageRepo.js';
 import { AUTH_COOKIE_NAME, WsTicketStore, requireAuthFromRequest, signSessionJwt } from './auth.js';
 
 const LoginBodySchema = z.object({
@@ -198,6 +199,18 @@ export function registerApiRoutes(
         .orderBy('seq', 'asc')
         .execute();
       return { steps };
+    } catch (err) {
+      const safe = toSafeErrorPayload(err);
+      return reply.status(safe.code === 'UNAUTHORIZED' ? 401 : 500).send(safe);
+    }
+  });
+
+  app.get('/api/dashboard', async (req, reply) => {
+    try {
+      const user = await requireAuthFromRequest(req);
+      const usageRepo = new UsageMetricsRepository(conn);
+      const metrics = await usageRepo.getDashboardMetrics(user.merchantId);
+      return { metrics };
     } catch (err) {
       const safe = toSafeErrorPayload(err);
       return reply.status(safe.code === 'UNAUTHORIZED' ? 401 : 500).send(safe);

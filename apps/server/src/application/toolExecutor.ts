@@ -34,7 +34,7 @@ export class ToolExecutor {
   public readonly aprRepo: ApprovalRepository;
   private readonly handlers: Record<ToolName, ToolHandler>;
 
-  constructor(private readonly conn: DbConnection) {
+  constructor(public readonly conn: DbConnection) {
     this.catalog = new CatalogRepository(conn);
     this.workflows = new WorkflowRepository(conn);
     this.txRepo = new TransactionRepository(conn);

@@ -110,6 +110,7 @@ export function registerWsGateway(
     let activeSession: ActiveVoiceSession | null = null;
     let idleTimer: NodeJS.Timeout | null = null;
     let maxTimer: NodeJS.Timeout | null = null;
+    const pendingRawMessages: Array<Buffer | ArrayBuffer | Buffer[]> = [];
 
     socket.on('close', () => {
       disconnected = true;
@@ -121,6 +122,37 @@ export function registerWsGateway(
     const sendEvent = (evt: ServerWsEvent): void => {
       if (socket.readyState === 1) socket.send(JSON.stringify(evt));
     };
+
+    const rateTracker = new SocketRateTracker();
+    const resetIdleTimer = (): void => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => socket.close(1000, 'Idle timeout'), idleMs);
+      idleTimer.unref();
+    };
+
+    const handleRawMessage = (rawData: Buffer | ArrayBuffer | Buffer[]): void => {
+      if (!activeSession) {
+        if (pendingRawMessages.length < 16) pendingRawMessages.push(rawData);
+        return;
+      }
+      const msg = parseClientWsMessage(rawData, sendEvent);
+      if (!msg) return;
+      if (!rateTracker.allow(msg.type === 'audio_chunk')) {
+        sendEvent({
+          type: 'error',
+          code: 'RATE_LIMITED',
+          message: 'WebSocket message rate limit exceeded.',
+          speakable: 'Kripya thoda dheere bolein.',
+        });
+        return;
+      }
+      if (msg.type !== 'ping') resetIdleTimer();
+      void activeSession.handleClientMessage(msg).catch(() => {
+        logger.warn({ sessionId: activeSession?.sessionId }, 'WS message handler error');
+      });
+    };
+
+    socket.on('message', handleRawMessage);
 
     try {
       activeSession = await sessionManager.openSession({
@@ -147,32 +179,12 @@ export function registerWsGateway(
       return;
     }
 
-    const resetIdleTimer = (): void => {
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => socket.close(1000, 'Idle timeout'), idleMs);
-      idleTimer.unref();
-    };
     resetIdleTimer();
     maxTimer = setTimeout(() => socket.close(1000, 'Max session duration reached'), maxDurationMs);
     maxTimer.unref();
-
-    const rateTracker = new SocketRateTracker();
-    socket.on('message', (rawData: Buffer | ArrayBuffer | Buffer[]) => {
-      const msg = parseClientWsMessage(rawData, sendEvent);
-      if (!msg) return;
-      if (!rateTracker.allow(msg.type === 'audio_chunk')) {
-        sendEvent({
-          type: 'error',
-          code: 'RATE_LIMITED',
-          message: 'WebSocket message rate limit exceeded.',
-          speakable: 'Kripya thoda dheere bolein.',
-        });
-        return;
-      }
-      if (msg.type !== 'ping') resetIdleTimer();
-      void activeSession?.handleClientMessage(msg).catch(() => {
-        logger.warn({ sessionId: activeSession?.sessionId }, 'WS message handler error');
-      });
-    });
+    while (pendingRawMessages.length > 0) {
+      const queued = pendingRawMessages.shift();
+      if (queued) handleRawMessage(queued);
+    }
   });
 }

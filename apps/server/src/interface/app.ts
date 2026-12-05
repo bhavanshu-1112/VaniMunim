@@ -60,17 +60,22 @@ export async function buildServerApp(opts: {
     credentials: true,
   });
   await app.register(fastifyCookie);
+  const rateLimitMax = Number(process.env.RATE_LIMIT_MAX) || 120;
   await app.register(fastifyRateLimit, {
-    max: 120,
+    max: rateLimitMax,
     timeWindow: '1 minute',
   });
   await app.register(fastifyWebsocket, {
     options: { maxPayload: 96 * 1024 },
   });
 
+  const maxConcurrent = Number(process.env.MAX_CONCURRENT_SESSIONS) || 20;
+  const maxPerMerchant = Number(process.env.MAX_SESSIONS_PER_MERCHANT) || 8;
   const sessionManager = new SessionManager(
     opts.conn,
     opts.createLiveAdapter ?? createLiveAdapterFromEnv,
+    maxConcurrent,
+    maxPerMerchant,
   );
   const ticketStore = new WsTicketStore();
 

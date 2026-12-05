@@ -120,15 +120,17 @@ export async function seedDatabase(conn: DbConnection): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const conn = await createDbConnection({
-    pgliteDataDir: process.env.USE_PGLITE === 'true' ? '.pglite-data' : undefined,
-  });
-  try {
-    await seedDatabase(conn);
-    console.log(
-      `Seeded ${SEED_CUSTOMERS.length} customers and ${SEED_ITEMS.length} items (${conn.isPglite ? 'PGlite' : 'PostgreSQL'}).`,
-    );
-  } finally {
-    await conn.close();
-  }
+  void (async () => {
+    const conn = await createDbConnection({
+      pgliteDataDir: process.env.USE_PGLITE === 'true' ? '.pglite-data' : undefined,
+    });
+    try {
+      await seedDatabase(conn);
+      console.log(
+        `Seeded ${SEED_CUSTOMERS.length} customers and ${SEED_ITEMS.length} items (${conn.isPglite ? 'PGlite' : 'PostgreSQL'}).`,
+      );
+    } finally {
+      await conn.close();
+    }
+  })();
 }

@@ -129,3 +129,28 @@ export async function fetchWorkflowSteps(workflowId: string): Promise<WorkflowSt
   const body = (await res.json()) as { steps: WorkflowStepItem[] };
   return body.steps;
 }
+
+export interface DashboardMetricsData {
+  transactionsCompleted: number;
+  totalWorkflows: number;
+  automationRatePct: number;
+  avgTimePerEntrySec: number;
+  manualBaselineSec: number;
+  errorsAvoided: {
+    correctionsApplied: number;
+    approvalsCaught: number;
+    reversalsHandled: number;
+    total: number;
+  };
+  languageMix: Record<string, number>;
+  totalSpendUsd: number;
+  costPerTransactionUsd: number;
+  dailyLiveMinutes: number;
+}
+
+export async function fetchDashboardMetrics(): Promise<DashboardMetricsData> {
+  const res = await fetch('/api/dashboard', { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to load dashboard');
+  const body = (await res.json()) as { metrics: DashboardMetricsData };
+  return body.metrics;
+}

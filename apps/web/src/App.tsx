@@ -17,6 +17,9 @@ const TimelineView = lazy(() =>
 const ApprovalsView = lazy(() =>
   import('./components/ApprovalsView.js').then((m) => ({ default: m.ApprovalsView })),
 );
+const DashboardView = lazy(() =>
+  import('./components/DashboardView.js').then((m) => ({ default: m.DashboardView })),
+);
 
 type ActiveTab = 'counter' | 'timeline' | 'approvals' | 'dashboard' | 'statements';
 
@@ -48,6 +51,7 @@ export function App() {
   const [proposal, setProposal] = useState<ProposalSnapshot | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const connectPromiseRef = useRef<Promise<WebSocket> | null>(null);
   const audioRef = useRef<VoiceAudioEngine | null>(null);
   const audioMutedRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -64,42 +68,53 @@ export function App() {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       return wsRef.current;
     }
-    const ticket = await requestWsTicket();
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const resume = sessionIdRef.current
-      ? `&resumeSessionId=${encodeURIComponent(sessionIdRef.current)}`
-      : '';
-    const ws = new WebSocket(
-      `${proto}//${window.location.host}/ws?ticket=${encodeURIComponent(ticket)}${resume}`,
-    );
-    ws.onmessage = (ev) => {
+    if (connectPromiseRef.current) return connectPromiseRef.current;
+    const promise = (async (): Promise<WebSocket> => {
       try {
-        const parsed = JSON.parse(String(ev.data)) as ServerWsEvent;
-        applyServerWsEvent(parsed, {
-          setSessionId: (id) => {
-            sessionIdRef.current = id;
-          },
-          setAgentStatus,
-          setCaptions,
-          setProposal,
-          setLastLatencyMs,
-          setP50LatencyMs,
-          getAudio: () => (audioMutedRef.current ? null : audioRef.current),
+        const ticket = await requestWsTicket();
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const resume = sessionIdRef.current
+          ? `&resumeSessionId=${encodeURIComponent(sessionIdRef.current)}`
+          : '';
+        const ws = new WebSocket(
+          `${proto}//${window.location.host}/ws?ticket=${encodeURIComponent(ticket)}${resume}`,
+        );
+        ws.onmessage = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.data)) as ServerWsEvent;
+            applyServerWsEvent(parsed, {
+              setSessionId: (id) => {
+                sessionIdRef.current = id;
+              },
+              setAgentStatus,
+              setCaptions,
+              setProposal,
+              setLastLatencyMs,
+              setP50LatencyMs,
+              getAudio: () => (audioMutedRef.current ? null : audioRef.current),
+            });
+          } catch {
+            // ignore malformed event
+          }
+        };
+        ws.onclose = () => {
+          wsRef.current = null;
+          setAgentStatus('IDLE');
+        };
+        await new Promise<void>((resolve, reject) => {
+          ws.onopen = () => {
+            wsRef.current = ws;
+            resolve();
+          };
+          ws.onerror = () => reject(new Error('WebSocket connection failed'));
         });
-      } catch {
-        // ignore malformed event
+        return ws;
+      } finally {
+        connectPromiseRef.current = null;
       }
-    };
-    ws.onclose = () => {
-      wsRef.current = null;
-      setAgentStatus('IDLE');
-    };
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error('WebSocket connection failed'));
-    });
-    wsRef.current = ws;
-    return ws;
+    })();
+    connectPromiseRef.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -198,6 +213,13 @@ export function App() {
       return (
         <Suspense fallback={<p>Loading approvals...</p>}>
           <ApprovalsView role={user.role} />
+        </Suspense>
+      );
+    }
+    if (tab === 'dashboard') {
+      return (
+        <Suspense fallback={<p>Loading dashboard...</p>}>
+          <DashboardView lastLatencyMs={lastLatencyMs} p50LatencyMs={p50LatencyMs} />
         </Suspense>
       );
     }

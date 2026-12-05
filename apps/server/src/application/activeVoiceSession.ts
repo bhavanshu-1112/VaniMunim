@@ -7,6 +7,7 @@ import type {
   UserRole,
 } from '@vanimunim/shared';
 import { toSafeErrorPayload } from '../domain/index.js';
+import { UsageMetricsRepository } from '../infrastructure/db/repositories/usageRepo.js';
 import type { LiveSession, LiveToolCallRequest } from '../infrastructure/live/types.js';
 import { logger } from '../infrastructure/logging/logger.js';
 import type { TapConfirmationProof } from './sessionContext.js';
@@ -22,6 +23,7 @@ export class ActiveVoiceSession {
   public readonly sendEvent: (evt: ServerWsEvent) => void;
   private readonly live: LiveSession;
   private readonly executor: ToolExecutor;
+  private readonly usageRepo: UsageMetricsRepository;
   private readonly onResumptionHandle: (handle: string) => void;
   private readonly onClosed: () => void;
 
@@ -51,6 +53,7 @@ export class ActiveVoiceSession {
     this.role = opts.role;
     this.live = opts.live;
     this.executor = opts.executor;
+    this.usageRepo = new UsageMetricsRepository(opts.executor.conn);
     this.sendEvent = opts.sendEvent;
     this.onResumptionHandle = opts.onResumptionHandle;
     this.onClosed = opts.onClosed;
@@ -70,7 +73,17 @@ export class ActiveVoiceSession {
           if (resumable && h) this.onResumptionHandle(h);
         },
         onGoAway: () => this.setStatus('RECONNECTING'),
-        onUsage: () => {},
+        onUsage: (u) => {
+          void this.usageRepo
+            .recordUsage({
+              merchantId: this.merchantId,
+              sessionId: this.sessionId,
+              audioSeconds: 4,
+              inputTokens: u.inputTokens,
+              outputTokens: u.outputTokens,
+            })
+            .catch(() => {});
+        },
         onError: () => {
           logger.warn({ sessionId: this.sessionId }, 'live session upstream error');
           const safe = toSafeErrorPayload(new Error('upstream'));
@@ -94,6 +107,10 @@ export class ActiveVoiceSession {
       this.live.sendAudioChunk(msg.dataBase64, msg.seq);
       const overheadMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
       this.sendEvent({ type: 'latency_metric', serverOverheadMs: Number(overheadMs.toFixed(2)) });
+      return;
+    }
+    if (msg.type === 'ping') {
+      this.sendEvent({ type: 'pong', clientTsMs: msg.clientTsMs, serverTsMs: Date.now() });
       return;
     }
     this.controlQueue = this.controlQueue.then(() => this.dispatchControlMessage(msg));
@@ -132,10 +149,6 @@ export class ActiveVoiceSession {
         'undo_transaction',
         msg.workflowId ? { workflow_id: msg.workflowId } : {},
       );
-      return;
-    }
-    if (msg.type === 'ping') {
-      this.sendEvent({ type: 'pong', clientTsMs: msg.clientTsMs, serverTsMs: Date.now() });
     }
   }
 
