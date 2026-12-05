@@ -119,9 +119,9 @@ function main(): void {
     '',
     '## Key Takeaways for Judges & Customers',
     '',
-    '- **Sub-paise marginal AI cost vs recovered udhaar**: At ~₹0.85–₹1.25 per completed voice workflow (including read-back + confirmation), preventing even 2.5–3% unrecorded peak-hour udhaar entries yields **6x–45x gross monthly ROI** depending on counter volume.',
-    '- **Labor capacity unlocked**: Saves **8–79 staff hours/month** during rush hours without forcing merchants to read or type English UIs.',
-    '- **SaaS pricing headroom**: A flat **₹299/month** kirana subscription easily covers Gemini Live + Cloud Run costs with >60% gross margin up to ~150 daily voice transactions under spend guardrails.',
+    '- **Low marginal AI + cloud cost vs recovered udhaar**: At **₹0.11–₹0.21 ($0.0013–$0.0025)** per completed voice workflow (including read-back + amortized infra), preventing even 2.5–3.5% unrecorded peak-hour udhaar entries yields **16.1x–53.0x** gross monthly ROI depending on counter volume.',
+    '- **Labor capacity unlocked**: Saves **9.0–82.3 staff hours/month** during rush hours without forcing merchants to read or type English UIs.',
+    '- **SaaS pricing headroom**: A flat **₹499/month** kirana subscription covers Gemini Live + amortized Cloud Run/Cloud SQL costs (₹223–₹411/mo at 40–120 tx/day) while delivering **₹3,377–₹15,089/mo** net value to the merchant.',
     '',
   ].join('\n');
 

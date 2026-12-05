@@ -28,6 +28,6 @@ Voice removes the manual typing bottleneck without requiring English literacy: m
 
 Detailed unit economics are generated deterministically by `scripts/roi-model.ts` into [`docs/ROI.md`](./ROI.md):
 
-- **Small Kirana (40 tx/day)**: Cost ~₹890/mo ($0.0099/tx incl. amortized Cloud Run/Cloud SQL), saves ~8.9 hrs/mo, prevents ~₹3,600/mo in leakage & disputes -> **4.0x gross ROI**.
-- **Busy Kirana (120 tx/day)**: Cost ~₹1,452/mo (~₹1.16/tx), saves ~27.7 hrs/mo, captures ~₹15,500/mo benefit -> **10.7x gross ROI**.
-- **Wholesale Counter (300 tx/day)**: Cost ~₹2,994/mo (~₹0.89/tx), saves ~82.3 hrs/mo, captures ~₹47,000/mo benefit -> **15.7x gross ROI**.
+- **Small Kirana (40 tx/day, 1,040 tx/mo)**: Cost ₹223/mo ($0.0025/tx incl. amortized Cloud Run/Cloud SQL), saves 9.0 hrs/mo, captures ₹3,600/mo benefit -> **16.1x gross ROI** (₹3,377 net/mo).
+- **Busy Kirana (120 tx/day, 3,120 tx/mo)**: Cost ₹411/mo ($0.0015/tx), saves 27.7 hrs/mo, captures ₹15,500/mo benefit -> **37.7x gross ROI** (₹15,089 net/mo).
+- **Wholesale Counter (300 tx/day, 7,800 tx/mo)**: Cost ₹887/mo ($0.0013/tx), saves 82.3 hrs/mo, captures ₹47,000/mo benefit -> **53.0x gross ROI** (₹46,113 net/mo).
