@@ -1,0 +1,51 @@
+{
+  "name": "vanimunim",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "seed": "npm run seed -w apps/server",
+    "build": "npm run build -w packages/shared && npm run build -w apps/server && npm run build -w apps/web",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run build -w packages/shared && npm run typecheck -w packages/shared && npm run typecheck -w apps/server && npm run typecheck -w apps/web",
+    "cycles": "node scripts/check-cycles.mjs",
+    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects unit",
+    "test:int": "node --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects integration",
+    "test:security": "node --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects security",
+    "test:e2e": "playwright test",
+    "test:a11y": "playwright test --grep @a11y",
+    "audit:deps": "npm audit --omit=dev --audit-level=high",
+    "secrets": "node scripts/secrets-scan.mjs",
+    "bundle": "node scripts/verify-bundle.mjs",
+    "perf": "node scripts/perf.mjs",
+    "eval:live": "node scripts/eval-live.mjs",
+    "roi": "node scripts/roi-model.mjs",
+    "cost:estimate": "node scripts/cost-estimate.mjs",
+    "deploy:gcp": "bash infra/deploy.sh",
+    "teardown:gcp": "bash infra/teardown.sh",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.65.2",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.13.10",
+    "dpdm": "^4.3.0",
+    "eslint": "^9.22.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "jest": "^29.7.0",
+    "prettier": "^3.5.3",
+    "ts-jest": "^29.2.6",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  }
+}
