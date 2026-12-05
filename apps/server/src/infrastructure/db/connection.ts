@@ -19,13 +19,17 @@ export interface DbConnection {
   close(): Promise<void>;
 }
 
-async function canConnectPg(databaseUrl: string): Promise<Pool | null> {
-  const pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 2000 });
+async function canConnectPg(databaseUrl: string, strict: boolean): Promise<Pool | null> {
+  const pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 8000 });
   try {
     await pool.query('SELECT 1');
     return pool;
-  } catch {
+  } catch (err) {
     await pool.end().catch(() => {});
+    if (strict) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`PostgreSQL connection failed with USE_PGLITE=false/production: ${msg}`);
+    }
     return null;
   }
 }
@@ -33,9 +37,10 @@ async function canConnectPg(databaseUrl: string): Promise<Pool | null> {
 export async function createDbConnection(opts: DbConnectionOptions = {}): Promise<DbConnection> {
   const databaseUrl = opts.databaseUrl ?? process.env.DATABASE_URL;
   const forcePglite = opts.usePglite ?? process.env.USE_PGLITE === 'true';
+  const strictPg = process.env.USE_PGLITE === 'false' || process.env.NODE_ENV === 'production';
 
   if (!forcePglite && databaseUrl) {
-    const pool = await canConnectPg(databaseUrl);
+    const pool = await canConnectPg(databaseUrl, strictPg);
     if (pool) {
       const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
       return {
