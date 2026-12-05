@@ -8,20 +8,18 @@ import {
 import { fetchMe, logoutSession, requestWsTicket, type AuthUser } from './api/client.js';
 import { applyServerWsEvent } from './api/wsEvents.js';
 import { VoiceAudioEngine } from './audio/audioEngine.js';
-import { CounterView, type CaptionLine } from './components/CounterView.js';
+import type { CaptionLine } from './components/CounterView.js';
 import { LoginView } from './components/LoginView.js';
+import { TabRouter, type ActiveTab } from './components/TabRouter.js';
 
-const TimelineView = lazy(() =>
-  import('./components/TimelineView.js').then((m) => ({ default: m.TimelineView })),
-);
-const ApprovalsView = lazy(() =>
-  import('./components/ApprovalsView.js').then((m) => ({ default: m.ApprovalsView })),
-);
-const DashboardView = lazy(() =>
-  import('./components/DashboardView.js').then((m) => ({ default: m.DashboardView })),
+const DemoDrawer = lazy(() =>
+  import('./components/DemoDrawer.js').then((m) => ({ default: m.DemoDrawer })),
 );
 
-type ActiveTab = 'counter' | 'timeline' | 'approvals' | 'dashboard' | 'statements';
+const DEMO_ENABLED =
+  import.meta.env.VITE_ENABLE_DEMO_DRAWER === 'true' ||
+  (typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('demo') === '1');
 
 function classifyMicError(err: unknown): string {
   if (err instanceof Error) {
@@ -181,55 +179,43 @@ export function App() {
         />
       );
     }
-    if (tab === 'counter') {
-      return (
-        <CounterView
-          agentStatus={agentStatus}
-          micActive={micActive}
-          audioMuted={audioMuted}
-          micError={micError}
-          noiseLevel={noiseLevel}
-          lastLatencyMs={lastLatencyMs}
-          p50LatencyMs={p50LatencyMs}
-          captions={captions}
-          proposal={proposal}
-          onToggleMic={() => void toggleMic()}
-          onToggleMute={toggleMute}
-          onSendText={(text) => sendWsControl({ type: 'text_input', text })}
-          onTapConfirm={(id) => void sendWsControl({ type: 'tap_confirm', proposalId: id })}
-          onTapCancel={(id) => void sendWsControl({ type: 'tap_cancel', proposalId: id })}
-          onTapUndo={() => void sendWsControl({ type: 'tap_undo' })}
-        />
-      );
-    }
-    if (tab === 'timeline') {
-      return (
-        <Suspense fallback={<p>Loading timeline...</p>}>
-          <TimelineView />
-        </Suspense>
-      );
-    }
-    if (tab === 'approvals') {
-      return (
-        <Suspense fallback={<p>Loading approvals...</p>}>
-          <ApprovalsView role={user.role} />
-        </Suspense>
-      );
-    }
-    if (tab === 'dashboard') {
-      return (
-        <Suspense fallback={<p>Loading dashboard...</p>}>
-          <DashboardView lastLatencyMs={lastLatencyMs} p50LatencyMs={p50LatencyMs} />
-        </Suspense>
-      );
-    }
     return (
-      <section className="card">
-        <h1 style={{ marginTop: 0, fontSize: '1.4rem' }}>{tab[0]!.toUpperCase() + tab.slice(1)}</h1>
-        <p>View implemented in M8/M11.</p>
-      </section>
+      <TabRouter
+        tab={tab}
+        user={user}
+        agentStatus={agentStatus}
+        micActive={micActive}
+        audioMuted={audioMuted}
+        micError={micError}
+        noiseLevel={noiseLevel}
+        lastLatencyMs={lastLatencyMs}
+        p50LatencyMs={p50LatencyMs}
+        captions={captions}
+        proposal={proposal}
+        onToggleMic={() => void toggleMic()}
+        onToggleMute={toggleMute}
+        onSendText={(text) => sendWsControl({ type: 'text_input', text })}
+        onTapConfirm={(id) => void sendWsControl({ type: 'tap_confirm', proposalId: id })}
+        onTapCancel={(id) => void sendWsControl({ type: 'tap_cancel', proposalId: id })}
+        onTapUndo={() => void sendWsControl({ type: 'tap_undo' })}
+        onSpeakSummary={(summary) => {
+          const now = Date.now();
+          setCaptions((prev) => [
+            ...prev,
+            {
+              id: `${now}`,
+              speaker: 'agent',
+              text: summary,
+              langHint: 'hinglish',
+              timestampMs: now,
+            },
+          ]);
+        }}
+      />
     );
   }
+
+  const showDemo = Boolean(user && DEMO_ENABLED && tab === 'counter');
 
   return (
     <div className="app-shell">
@@ -280,6 +266,19 @@ export function App() {
 
       <main id="main-content" ref={mainRef} tabIndex={-1}>
         {renderMainContent()}
+        {showDemo && (
+          <Suspense fallback={null}>
+            <DemoDrawer
+              onSendScriptedPrompt={(t) => void sendWsControl({ type: 'text_input', text: t })}
+              onSetNoiseLevel={setNoiseLevel}
+              onSimulateDrop={() => {
+                wsRef.current?.close();
+                setAgentStatus('RECONNECTING');
+                setTimeout(() => void ensureWsConnected().catch(() => {}), 300);
+              }}
+            />
+          </Suspense>
+        )}
       </main>
     </div>
   );

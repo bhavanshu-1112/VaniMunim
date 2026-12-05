@@ -30,7 +30,7 @@ if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}
     --project="${PROJECT_ID}"
 fi
 
-for ROLE in roles/aiplatform.user roles/cloudsql.client roles/secretmanager.secretAccessor; do
+for ROLE in roles/aiplatform.user roles/cloudsql.client; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${SA_EMAIL}" \
     --role="${ROLE}" \
@@ -50,14 +50,24 @@ if ! gcloud sql instances describe "${SQL_INSTANCE}" --project="${PROJECT_ID}" >
   gcloud sql databases create "${DB_NAME}" --instance="${SQL_INSTANCE}" --project="${PROJECT_ID}"
 fi
 
-echo "[deploy] Ensuring Secret Manager secrets (JWT_SECRET, DATABASE_URL)..."
+echo "[deploy] Ensuring Secret Manager secrets (JWT_SECRET, DATABASE_URL, PINs)..."
 if ! gcloud secrets describe vanimunim-jwt-secret --project="${PROJECT_ID}" >/dev/null 2>&1; then
   openssl rand -hex 32 | gcloud secrets create vanimunim-jwt-secret --data-file=- --project="${PROJECT_ID}"
 fi
-if ! gcloud secrets describe vanimunim-db-url --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  echo "Create secret 'vanimunim-db-url' before deploying or pass DB credentials securely."
-  exit 1
-fi
+for REQ_SECRET in vanimunim-db-url vanimunim-shopkeeper-pin vanimunim-owner-pin; do
+  if ! gcloud secrets describe "${REQ_SECRET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    echo "Create secret '${REQ_SECRET}' in Secret Manager before deploying."
+    exit 1
+  fi
+done
+
+for SEC in vanimunim-jwt-secret vanimunim-db-url vanimunim-shopkeeper-pin vanimunim-owner-pin; do
+  gcloud secrets add-iam-policy-binding "${SEC}" \
+    --member="serviceAccount:${SA_EMAIL}" \
+    --role="roles/secretmanager.secretAccessor" \
+    --project="${PROJECT_ID}" \
+    --quiet
+done
 
 if [[ -n "${BILLING_ACCOUNT:-}" ]]; then
   echo "[deploy] Creating $50 credit budget alerts (50%, 80%, 100%)..."
@@ -74,6 +84,8 @@ fi
 CONNECTION_NAME="$(gcloud sql instances describe "${SQL_INSTANCE}" --project="${PROJECT_ID}" --format='value(connectionName)')"
 S_JWT="vanimunim-jwt-secret:latest"
 S_DB="vanimunim-db-url:latest"
+S_SK="vanimunim-shopkeeper-pin:latest"
+S_OW="vanimunim-owner-pin:latest"
 
 echo "[deploy] Deploying Cloud Run service (scale to zero, cost-guarded)..."
 gcloud run deploy "${SERVICE_NAME}" \
@@ -89,9 +101,18 @@ gcloud run deploy "${SERVICE_NAME}" \
   --timeout=300 \
   --concurrency=40 \
   --allow-unauthenticated \
-  --set-env-vars="NODE_ENV=production,LIVE_ADAPTER=vertex,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${REGION},GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL},SPEND_CAP_USD=15,DAILY_LIVE_MINUTES_CAP=60,USE_PGLITE=false" \
+  --set-env-vars="NODE_ENV=production,HOST=0.0.0.0,LIVE_ADAPTER=vertex,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${REGION},GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL},SPEND_CAP_USD=15,DAILY_LIVE_MINUTES_CAP=60,USE_PGLITE=false" \
   --update-secrets="JWT_SECRET=${S_JWT}" \
-  --update-secrets="DATABASE_URL=${S_DB}"
+  --update-secrets="DATABASE_URL=${S_DB}" \
+  --update-secrets="SHOPKEEPER_PIN=${S_SK}" \
+  --update-secrets="OWNER_PIN=${S_OW}"
 
-echo "[deploy] Complete. Service URL:"
-gcloud run services describe "${SERVICE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --format='value(status.url)'
+SERVICE_URL="$(gcloud run services describe "${SERVICE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --format='value(status.url)')"
+if [[ -n "${SERVICE_URL}" ]]; then
+  echo "[deploy] Locking CORS_ORIGIN to deployed URL (${SERVICE_URL})..."
+  gcloud run services update "${SERVICE_NAME}" \
+    --region="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --update-env-vars="CORS_ORIGIN=${SERVICE_URL}"
+fi
+echo "[deploy] Complete. Service URL: ${SERVICE_URL}"

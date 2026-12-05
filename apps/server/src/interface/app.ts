@@ -34,7 +34,7 @@ export async function buildServerApp(opts: {
   conn: DbConnection;
   createLiveAdapter?: () => LiveSession;
 }): Promise<{ app: FastifyInstance; sessionManager: SessionManager }> {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, trustProxy: true });
   const corsRaw =
     process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:4173';
   const allowedOrigins = new Set(

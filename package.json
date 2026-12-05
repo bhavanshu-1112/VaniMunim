@@ -24,9 +24,10 @@
     "secrets": "node scripts/secrets-scan.mjs",
     "bundle": "node scripts/verify-bundle.mjs",
     "perf": "tsx scripts/perf.ts",
-    "eval:live": "node scripts/eval-live.mjs",
+    "eval:fixtures": "tsx scripts/build-audio-fixtures.ts",
+    "eval:live": "tsx scripts/eval-live.ts",
     "roi": "tsx scripts/roi-model.ts",
-    "cost:estimate": "node scripts/cost-estimate.mjs",
+    "cost:estimate": "tsx scripts/cost-estimate.ts",
     "deploy:gcp": "bash infra/deploy.sh",
     "teardown:gcp": "bash infra/teardown.sh",
     "verify": "node scripts/verify.mjs"

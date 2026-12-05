@@ -1,7 +1,14 @@
 import { DomainError } from '../../domain/index.js';
-import { assertWithinSpendBudget } from '../spendGuard.js';
+import { assertWithinSpendBudget, parseBudgetCap } from '../spendGuard.js';
 
 describe('Spend guard unit checks', () => {
+  it('parses positive budget caps and fails closed on invalid strings', () => {
+    expect(parseBudgetCap(undefined, 15)).toBe(15);
+    expect(parseBudgetCap('25', 15)).toBe(25);
+    expect(parseBudgetCap('invalid', 15)).toBe(0);
+    expect(parseBudgetCap('-5', 15)).toBe(0);
+  });
+
   it('allows sessions strictly below spend and daily minute caps', () => {
     expect(() =>
       assertWithinSpendBudget({

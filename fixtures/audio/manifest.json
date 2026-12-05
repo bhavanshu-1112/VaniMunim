@@ -1,0 +1,46 @@
+{
+  "fixtures": [
+    {
+      "id": "s1-clean",
+      "snrDb": null,
+      "text": "Sharma ji ko do kilo chawal udhaar likh do",
+      "langHint": "hinglish",
+      "file": "s1-clean.wav"
+    },
+    {
+      "id": "s1-snr15",
+      "snrDb": 15,
+      "text": "Sharma ji ko do kilo chawal udhaar likh do",
+      "langHint": "hinglish",
+      "file": "s1-snr15.wav"
+    },
+    {
+      "id": "s1-snr10",
+      "snrDb": 10,
+      "text": "Sharma ji ko do kilo chawal udhaar likh do",
+      "langHint": "hinglish",
+      "file": "s1-snr10.wav"
+    },
+    {
+      "id": "s1-snr5",
+      "snrDb": 5,
+      "text": "Sharma ji ko do kilo chawal udhaar likh do",
+      "langHint": "hinglish",
+      "file": "s1-snr5.wav"
+    },
+    {
+      "id": "s3-tanglish-clean",
+      "snrDb": null,
+      "text": "Murugan Annan, toor dal stock evvalavu irukku?",
+      "langHint": "tanglish",
+      "file": "s3-tanglish-clean.wav"
+    },
+    {
+      "id": "s3-tanglish-snr10",
+      "snrDb": 10,
+      "text": "Murugan Annan, toor dal stock evvalavu irukku?",
+      "langHint": "tanglish",
+      "file": "s3-tanglish-snr10.wav"
+    }
+  ]
+}

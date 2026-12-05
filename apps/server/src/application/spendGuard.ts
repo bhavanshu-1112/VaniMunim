@@ -32,6 +32,13 @@ export function assertWithinSpendBudget(snapshot: SpendBudgetSnapshot): void {
   }
 }
 
+export function parseBudgetCap(raw: string | undefined, defaultCap: number): number {
+  if (raw === undefined || raw.trim() === '') return defaultCap;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0; // fail closed on invalid cap config
+  return parsed;
+}
+
 export async function enforceLiveSpendGuard(
   conn: DbConnection,
   merchantId: string,
@@ -40,8 +47,8 @@ export async function enforceLiveSpendGuard(
   if (adapterMode === 'scripted' && process.env.FORCE_SPEND_GUARD !== 'true') {
     return;
   }
-  const spendCapUsd = Number(process.env.SPEND_CAP_USD ?? 15);
-  const dailyMinutesCap = Number(process.env.DAILY_LIVE_MINUTES_CAP ?? 60);
+  const spendCapUsd = parseBudgetCap(process.env.SPEND_CAP_USD, 15);
+  const dailyMinutesCap = parseBudgetCap(process.env.DAILY_LIVE_MINUTES_CAP, 60);
   const usageRepo = new UsageMetricsRepository(conn);
   const current = await usageRepo.getCumulativeSpendAndDailyMinutes(merchantId);
   assertWithinSpendBudget({

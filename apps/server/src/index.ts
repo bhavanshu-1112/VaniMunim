@@ -10,7 +10,9 @@ async function main(): Promise<void> {
   const conn = await createDbConnection({
     pgliteDataDir: process.env.PGLITE_DATA_DIR || undefined,
   });
-  await seedDatabase(conn);
+  if (process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_DATA === 'true') {
+    await seedDatabase(conn);
+  }
   const { app } = await buildServerApp({ conn });
   const port = Number(process.env.PORT ?? 3001);
   const host = process.env.HOST ?? '127.0.0.1';

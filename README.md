@@ -19,20 +19,26 @@ flowchart LR
     App -->|"Idempotency / Locks / Cache Ports"| Ports["Redis (local) or Postgres Ports (GCP)"]
 ```
 
-## Quickstart (Local)
+## Quickstart (<= 3 Commands, Local-First)
 
-1. Copy `.env.example` to `.env` (for deterministic local mode without Gemini credentials, keep `LIVE_ADAPTER=scripted`).
-2. Install dependencies and run the app:
+1. Configure environment (keep `LIVE_ADAPTER=scripted` for zero-cost offline mode, or set `LIVE_ADAPTER=vertex` / `GEMINI_API_KEY` for live Gemini):
+   ```bash
+   cp .env.example .env
+   ```
+   _(If Docker is unavailable locally, set `USE_PGLITE=true` and `STORAGE_PROFILE=postgres` in `.env` to run on embedded PostgreSQL WASM.)_
+2. Install dependencies and launch server + web client:
    ```bash
    npm install
    npm run dev
    ```
-   _(If Docker is available, `npm run dev` starts Postgres + Redis via `docker-compose.yml`, then runs server and web. Without Docker, set `USE_PGLITE=true` and `STORAGE_PROFILE=postgres` in `.env` to run on embedded PostgreSQL.)_
+3. Open `http://127.0.0.1:5173` (or `http://127.0.0.1:5173/?demo=1` for presenter controls). Sign in with Shopkeeper PIN `1234` or Owner PIN `9999`.
 
-## Quality Gate
+## Scripts & Documentation
 
-```bash
-npm run verify
-```
+- `npm run verify` — runs ESLint (0 warnings, `complexity <= 10`, `max-lines <= 300`, `no-explicit-any`), Prettier, `tsc --strict`, circular dependency check (`dpdm`), Jest unit/integration/security suites, Playwright E2E + `@axe-core/playwright`, bundle size (`<= 200 KB` gz), `npm audit`, and secrets scan.
+- `npm run perf` — 50-session concurrent load benchmark generating [`docs/PERF_REPORT.md`](./docs/PERF_REPORT.md).
+- `npm run roi` — commercial unit economics model generating [`docs/ROI.md`](./docs/ROI.md).
+- `npm run cost:estimate` / `npm run eval:live` — dry-run cost estimator & gated Gemini Live evaluator (`--yes` required).
+- `npm run deploy:gcp` / `npm run teardown:gcp` — Cloud Run + Cloud SQL (`us-central1`) deployment & teardown (`infra/`).
 
-Runs: ESLint (zero warnings, `no-explicit-any`, `complexity <= 10`, `max-lines <= 300`), Prettier, TypeScript `strict` check, circular dependency scan (`dpdm`), unit tests, integration tests, Playwright E2E + `@axe-core/playwright` accessibility tests, `npm audit`, secrets scan, JS bundle size check (`<= 200 KB` gzipped), and production builds.
+Key docs: [`docs/SUBMISSION.md`](./docs/SUBMISSION.md) | [`docs/DEMO.md`](./docs/DEMO.md) | [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) | [`docs/SCORECARD.md`](./docs/SCORECARD.md) | [`docs/THREAT_MODEL.md`](./docs/THREAT_MODEL.md) | [`docs/A11Y_CHECKLIST.md`](./docs/A11Y_CHECKLIST.md) | [`docs/COST_BUDGET.md`](./docs/COST_BUDGET.md) | [`docs/COST_LEDGER.md`](./docs/COST_LEDGER.md) | [`docs/EVAL_REPORT.md`](./docs/EVAL_REPORT.md)

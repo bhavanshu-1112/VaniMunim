@@ -17,7 +17,7 @@ import {
   resolveSaleLines,
   resolveStockAdjustments,
 } from './proposalHelpers.js';
-import type { ToolExecutionContext } from './sessionContext.js';
+import { sanitizeUntrustedText, type ToolExecutionContext } from './sessionContext.js';
 
 export interface ProposalDeps {
   catalog: CatalogRepository;
@@ -101,7 +101,7 @@ export async function handleProposeCreditSale(
   const approvalHint = ruleRes.requiresOwnerApproval
     ? ' Ismein credit limit paar ho rahi hai, confirm ke baad owner approval lagega.'
     : '';
-  const readback = `${customer.displayName} ke khate mein ${linesText}, kul ${formatINR(ruleRes.totalPaise)}${stockText} likh doon?${approvalHint}`;
+  const readback = `${sanitizeUntrustedText(customer.displayName)} ke khate mein ${linesText}, kul ${formatINR(ruleRes.totalPaise)}${stockText} likh doon?${approvalHint}`;
 
   const wf = await deps.workflows.createWorkflow({
     merchantId: ctx.merchantId,
@@ -167,7 +167,7 @@ export async function handleProposePaymentReceived(
   const customer = await resolveCustomerOrThrow(deps.catalog, ctx.merchantId, args.customer_ref);
   const amountPaise = rupeesToPaise(args.amount_rupees.toFixed(2));
   const projectedBalance = subPaise(customer.balancePaise, amountPaise);
-  const readback = `${customer.displayName} se ${formatINR(amountPaise)} jama likh doon? Naya baaki ${formatINR(projectedBalance)} hoga.`;
+  const readback = `${sanitizeUntrustedText(customer.displayName)} se ${formatINR(amountPaise)} jama likh doon? Naya baaki ${formatINR(projectedBalance)} hoga.`;
 
   const wf = await deps.workflows.createWorkflow({
     merchantId: ctx.merchantId,
@@ -227,7 +227,7 @@ export async function handleProposeStockUpdate(
     throw new DomainError({ code: 'ENTITY_NOT_FOUND', safeMessage: 'Item not found.' });
   }
   const verb = adj.deltaMilli >= 0 ? 'badha doon' : 'ghata doon';
-  const readback = `${adj.itemName} ka stock ${formatQuantityDisplay(Math.abs(adj.deltaMilli))} ${adj.unit} ${verb}?`;
+  const readback = `${sanitizeUntrustedText(adj.itemName)} ka stock ${formatQuantityDisplay(Math.abs(adj.deltaMilli))} ${adj.unit} ${verb}?`;
 
   const wf = await deps.workflows.createWorkflow({
     merchantId: ctx.merchantId,

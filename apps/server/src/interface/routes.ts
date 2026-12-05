@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ownerDecideApproval } from '../application/approvalHandlers.js';
 import type { SessionManager } from '../application/sessionManager.js';
+import { getStatementsOverview } from '../application/statementsService.js';
 import { DomainError, toSafeErrorPayload } from '../domain/index.js';
 import { toInt, type DbConnection } from '../infrastructure/db/connection.js';
 import { hashSensitive } from '../infrastructure/db/seedCustomers.js';
@@ -211,6 +212,17 @@ export function registerApiRoutes(
       const usageRepo = new UsageMetricsRepository(conn);
       const metrics = await usageRepo.getDashboardMetrics(user.merchantId);
       return { metrics };
+    } catch (err) {
+      const safe = toSafeErrorPayload(err);
+      return reply.status(safe.code === 'UNAUTHORIZED' ? 401 : 500).send(safe);
+    }
+  });
+
+  app.get('/api/statements', async (req, reply) => {
+    try {
+      const user = await requireAuthFromRequest(req);
+      const overview = await getStatementsOverview(conn, user.merchantId);
+      return { overview };
     } catch (err) {
       const safe = toSafeErrorPayload(err);
       return reply.status(safe.code === 'UNAUTHORIZED' ? 401 : 500).send(safe);

@@ -8,7 +8,7 @@ import type {
   SaleLineCommit,
   StockAdjustmentCommit,
 } from '../infrastructure/db/repositories/transactionRepo.js';
-import { wrapUntrustedDbText } from './sessionContext.js';
+import { sanitizeUntrustedText, wrapUntrustedDbText } from './sessionContext.js';
 
 export interface ResolvedSaleLine extends SaleLineCommit {
   availableStockMilli: number;
@@ -27,17 +27,19 @@ export async function resolveCustomerOrThrow(
     return match.match.entity;
   }
   if (match.status === 'AMBIGUOUS' || match.status === 'LOW_CONFIDENCE') {
-    const names = match.options.map((o) => o.entity.displayName).join(' ya ');
+    const names = match.options
+      .map((o) => sanitizeUntrustedText(o.entity.displayName))
+      .join(' ya ');
     throw new DomainError({
       code: 'AMBIGUOUS_ENTITY',
-      safeMessage: `Multiple or uncertain customer matches for "${ref}".`,
+      safeMessage: `Multiple or uncertain customer matches for "${sanitizeUntrustedText(ref)}".`,
       speakable: `Kaunse grahak ki baat ho rahi hai: ${names}?`,
       langHint: 'hinglish',
       details: {
         status: match.status,
         optionCount: match.options.length,
         optionsSummary: match.options
-          .map((o) => `${o.entity.id}:${o.entity.displayName}`)
+          .map((o) => `${o.entity.id}:${sanitizeUntrustedText(o.entity.displayName)}`)
           .join('|'),
       },
     });
@@ -63,10 +65,12 @@ export async function resolveItemOrThrow(
     return match.match.entity;
   }
   if (match.status === 'AMBIGUOUS' || match.status === 'LOW_CONFIDENCE') {
-    const names = match.options.map((o) => o.entity.displayName).join(' ya ');
+    const names = match.options
+      .map((o) => sanitizeUntrustedText(o.entity.displayName))
+      .join(' ya ');
     throw new DomainError({
       code: 'AMBIGUOUS_ENTITY',
-      safeMessage: `Uncertain item match for "${ref}".`,
+      safeMessage: `Uncertain item match for "${sanitizeUntrustedText(ref)}".`,
       speakable: `Kaunsa saman chahiye: ${names}?`,
       langHint: 'hinglish',
     });

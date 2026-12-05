@@ -7,10 +7,24 @@ import { ActiveVoiceSession } from './activeVoiceSession.js';
 import { enforceLiveSpendGuard } from './spendGuard.js';
 import { ToolExecutor } from './toolExecutor.js';
 
+interface StoredOwner {
+  merchantId: string;
+  userId: string;
+  touchedAtMs: number;
+}
+
+interface StoredResumption {
+  handle: string;
+  touchedAtMs: number;
+}
+
+const SESSION_META_TTL_MS = 15 * 60_000;
+
 export class SessionManager {
   private readonly sessions = new Map<string, ActiveVoiceSession>();
-  private readonly sessionOwners = new Map<string, { merchantId: string; userId: string }>();
-  private readonly resumptionHandles = new Map<string, string>();
+  private readonly pendingOpensByMerchant = new Map<string, number>();
+  private readonly sessionOwners = new Map<string, StoredOwner>();
+  private readonly resumptionHandles = new Map<string, StoredResumption>();
   public readonly executor: ToolExecutor;
 
   constructor(
@@ -26,21 +40,49 @@ export class SessionManager {
     return this.sessions.size;
   }
 
-  private assertSessionCapacity(merchantId: string): void {
-    if (this.sessions.size >= this.maxConcurrentSessions) {
+  private getPendingTotal(): number {
+    let total = 0;
+    for (const c of this.pendingOpensByMerchant.values()) total += c;
+    return total;
+  }
+
+  private assertAndReserveCapacity(merchantId: string): () => void {
+    const totalActive = this.sessions.size + this.getPendingTotal();
+    if (totalActive >= this.maxConcurrentSessions) {
       throw new DomainError({
         code: 'RATE_LIMITED',
         safeMessage: 'Server session capacity reached. Please retry shortly.',
       });
     }
-    const merchantActive = [...this.sessions.values()].filter(
-      (s) => s.merchantId === merchantId,
-    ).length;
+    const merchantActive =
+      [...this.sessions.values()].filter((s) => s.merchantId === merchantId).length +
+      (this.pendingOpensByMerchant.get(merchantId) ?? 0);
     if (merchantActive >= this.maxSessionsPerMerchant) {
       throw new DomainError({
         code: 'RATE_LIMITED',
         safeMessage: 'Merchant active session limit reached.',
       });
+    }
+    this.pendingOpensByMerchant.set(
+      merchantId,
+      (this.pendingOpensByMerchant.get(merchantId) ?? 0) + 1,
+    );
+    return () => {
+      const next = (this.pendingOpensByMerchant.get(merchantId) ?? 1) - 1;
+      if (next <= 0) this.pendingOpensByMerchant.delete(merchantId);
+      else this.pendingOpensByMerchant.set(merchantId, next);
+    };
+  }
+
+  private pruneExpiredSessionMetadata(nowMs = Date.now()): void {
+    const cutoff = nowMs - SESSION_META_TTL_MS;
+    for (const [k, v] of this.resumptionHandles.entries()) {
+      if (v.touchedAtMs < cutoff) this.resumptionHandles.delete(k);
+    }
+    for (const [sid, owner] of this.sessionOwners.entries()) {
+      if (!this.sessions.has(sid) && owner.touchedAtMs < cutoff) {
+        this.sessionOwners.delete(sid);
+      }
     }
   }
 
@@ -51,53 +93,61 @@ export class SessionManager {
     previousSessionId?: string;
     sendEvent: (evt: ServerWsEvent) => void;
   }): Promise<ActiveVoiceSession> {
-    this.assertSessionCapacity(params.merchantId);
+    this.pruneExpiredSessionMetadata();
+    const releaseSlot = this.assertAndReserveCapacity(params.merchantId);
+    try {
+      const sessionId = this.resolveSessionId(
+        params.merchantId,
+        params.userId,
+        params.previousSessionId,
+      );
+      const existing = this.sessions.get(sessionId);
+      if (existing) {
+        existing.close();
+        this.sessions.delete(sessionId);
+      }
 
-    const sessionId = this.resolveSessionId(
-      params.merchantId,
-      params.userId,
-      params.previousSessionId,
-    );
-    const existing = this.sessions.get(sessionId);
-    if (existing) {
-      existing.close();
-      this.sessions.delete(sessionId);
+      const openWf = params.previousSessionId
+        ? await this.executor.workflows.getOpenProposalForSession(params.merchantId, sessionId)
+        : null;
+      const handleKey = `${params.merchantId}:${params.userId}:${sessionId}`;
+      const resumeHandle = this.resumptionHandles.get(handleKey)?.handle;
+      const live = this.createLiveAdapter();
+      await enforceLiveSpendGuard(this.executor.conn, params.merchantId, live.getMode());
+      const effectiveHandle =
+        live.getMode() === 'scripted' && openWf ? `proposal:${openWf.id}` : resumeHandle;
+      const voiceSession = new ActiveVoiceSession({
+        sessionId,
+        merchantId: params.merchantId,
+        userId: params.userId,
+        role: params.role,
+        live,
+        executor: this.executor,
+        sendEvent: params.sendEvent,
+        onResumptionHandle: (h) =>
+          this.resumptionHandles.set(handleKey, { handle: h, touchedAtMs: Date.now() }),
+        onClosed: () => {
+          this.sessions.delete(sessionId);
+          this.pruneExpiredSessionMetadata();
+        },
+      });
+
+      await voiceSession.start(effectiveHandle);
+      this.sessions.set(sessionId, voiceSession);
+      params.sendEvent({
+        type: 'session_ready',
+        sessionId,
+        role: params.role,
+        ...(params.previousSessionId ? { resumedFrom: params.previousSessionId } : {}),
+        adapterMode: live.getMode(),
+      });
+      if (openWf) {
+        this.emitResumedProposal(openWf, params.sendEvent);
+      }
+      return voiceSession;
+    } finally {
+      releaseSlot();
     }
-
-    const openWf = params.previousSessionId
-      ? await this.executor.workflows.getOpenProposalForSession(params.merchantId, sessionId)
-      : null;
-    const handleKey = `${params.merchantId}:${params.userId}:${sessionId}`;
-    const resumeHandle = this.resumptionHandles.get(handleKey);
-    const live = this.createLiveAdapter();
-    await enforceLiveSpendGuard(this.executor.conn, params.merchantId, live.getMode());
-    const effectiveHandle =
-      live.getMode() === 'scripted' && openWf ? `proposal:${openWf.id}` : resumeHandle;
-    const voiceSession = new ActiveVoiceSession({
-      sessionId,
-      merchantId: params.merchantId,
-      userId: params.userId,
-      role: params.role,
-      live,
-      executor: this.executor,
-      sendEvent: params.sendEvent,
-      onResumptionHandle: (h) => this.resumptionHandles.set(handleKey, h),
-      onClosed: () => this.sessions.delete(sessionId),
-    });
-
-    await voiceSession.start(effectiveHandle);
-    this.sessions.set(sessionId, voiceSession);
-    params.sendEvent({
-      type: 'session_ready',
-      sessionId,
-      role: params.role,
-      ...(params.previousSessionId ? { resumedFrom: params.previousSessionId } : {}),
-      adapterMode: live.getMode(),
-    });
-    if (openWf) {
-      this.emitResumedProposal(openWf, params.sendEvent);
-    }
-    return voiceSession;
   }
 
   private emitResumedProposal(
@@ -130,7 +180,7 @@ export class SessionManager {
   private resolveSessionId(merchantId: string, userId: string, previousSessionId?: string): string {
     if (!previousSessionId) {
       const id = `sess-${randomUUID()}`;
-      this.sessionOwners.set(id, { merchantId, userId });
+      this.sessionOwners.set(id, { merchantId, userId, touchedAtMs: Date.now() });
       return id;
     }
     const owner = this.sessionOwners.get(previousSessionId);
@@ -140,6 +190,7 @@ export class SessionManager {
         safeMessage: 'Cannot resume session belonging to another user or merchant.',
       });
     }
+    owner.touchedAtMs = Date.now();
     return previousSessionId;
   }
 

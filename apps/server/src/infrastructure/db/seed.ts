@@ -101,7 +101,11 @@ export async function seedDatabase(conn: DbConnection): Promise<void> {
     .execute();
 
   for (const user of SEED_USERS) {
-    const pin = process.env[user.defaultPinEnv] ?? user.fallbackPin;
+    const envPin = process.env[user.defaultPinEnv];
+    if (process.env.NODE_ENV === 'production' && !envPin) {
+      throw new Error(`${user.defaultPinEnv} must be set when seeding in production`);
+    }
+    const pin = envPin ?? user.fallbackPin;
     await conn.db
       .insertInto('users')
       .values({

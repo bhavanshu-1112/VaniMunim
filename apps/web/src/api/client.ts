@@ -154,3 +154,28 @@ export async function fetchDashboardMetrics(): Promise<DashboardMetricsData> {
   const body = (await res.json()) as { metrics: DashboardMetricsData };
   return body.metrics;
 }
+
+export interface CustomerStatementData {
+  customerId: string;
+  displayName: string;
+  preferredLang: string;
+  balancePaise: number;
+  creditLimitPaise: number;
+  recentTxCount: number;
+  shareMessage: string;
+}
+
+export interface StatementsOverviewData {
+  eodSummaryText: string;
+  creditTodayPaise: number;
+  paymentsTodayPaise: number;
+  pendingApprovalsCount: number;
+  statements: CustomerStatementData[];
+}
+
+export async function fetchStatementsOverview(): Promise<StatementsOverviewData> {
+  const res = await fetch('/api/statements', { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to load khata statements');
+  const body = (await res.json()) as { overview: StatementsOverviewData };
+  return body.overview;
+}

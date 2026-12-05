@@ -3,7 +3,12 @@ import { DomainError, formatINR, formatQuantityDisplay } from '../domain/index.j
 import type { DbConnection } from '../infrastructure/db/connection.js';
 import { toInt } from '../infrastructure/db/connection.js';
 import type { CatalogRepository } from '../infrastructure/db/repositories/catalogRepo.js';
-import { toLangHint, wrapUntrustedText, type ToolExecutionContext } from './sessionContext.js';
+import {
+  sanitizeUntrustedText,
+  toLangHint,
+  wrapUntrustedText,
+  type ToolExecutionContext,
+} from './sessionContext.js';
 
 export class QueryHandlers {
   constructor(
@@ -25,7 +30,7 @@ export class QueryHandlers {
           credit_limit_paise: c.creditLimitPaise,
           confidence: Number(res.match.score.toFixed(2)),
         },
-        speakable: `${c.displayName} mil gaye, baaki ${formatINR(c.balancePaise)} hai.`,
+        speakable: `${sanitizeUntrustedText(c.displayName)} mil gaye, baaki ${formatINR(c.balancePaise)} hai.`,
         lang_hint: toLangHint(c.preferredLang),
       };
     }
@@ -35,7 +40,9 @@ export class QueryHandlers {
         name: wrapUntrustedText(o.entity.displayName),
         score: Number(o.score.toFixed(2)),
       }));
-      const names = res.options.map((o) => o.entity.displayName).join(' ya ');
+      const names = res.options
+        .map((o) => sanitizeUntrustedText(o.entity.displayName))
+        .join(' ya ');
       return {
         ok: true,
         data: { status: res.status, options: opts },
@@ -45,8 +52,8 @@ export class QueryHandlers {
     }
     throw new DomainError({
       code: 'ENTITY_NOT_FOUND',
-      safeMessage: `No customer matched "${query}".`,
-      speakable: `"${query}" naam ka koi grahak nahi mila.`,
+      safeMessage: `No customer matched "${sanitizeUntrustedText(query)}".`,
+      speakable: `"${sanitizeUntrustedText(query)}" naam ka koi grahak nahi mila.`,
       langHint: 'hinglish',
     });
   }
@@ -65,12 +72,14 @@ export class QueryHandlers {
           unit_price_paise: item.unitPricePaise,
           stock_qty: formatQuantityDisplay(item.stockQtyMilli),
         },
-        speakable: `${item.displayName} ${formatINR(item.unitPricePaise)} per ${item.unit}, stock ${formatQuantityDisplay(item.stockQtyMilli)} ${item.unit}.`,
+        speakable: `${sanitizeUntrustedText(item.displayName)} ${formatINR(item.unitPricePaise)} per ${item.unit}, stock ${formatQuantityDisplay(item.stockQtyMilli)} ${item.unit}.`,
         lang_hint: 'hinglish',
       };
     }
     if (res.status === 'AMBIGUOUS' || res.status === 'LOW_CONFIDENCE') {
-      const names = res.options.map((o) => o.entity.displayName).join(' ya ');
+      const names = res.options
+        .map((o) => sanitizeUntrustedText(o.entity.displayName))
+        .join(' ya ');
       return {
         ok: true,
         data: {
@@ -86,8 +95,8 @@ export class QueryHandlers {
     }
     throw new DomainError({
       code: 'ENTITY_NOT_FOUND',
-      safeMessage: `No item matched "${query}".`,
-      speakable: `"${query}" samaan list mein nahi mila.`,
+      safeMessage: `No item matched "${sanitizeUntrustedText(query)}".`,
+      speakable: `"${sanitizeUntrustedText(query)}" samaan list mein nahi mila.`,
       langHint: 'hinglish',
     });
   }
@@ -110,7 +119,7 @@ export class QueryHandlers {
         balance_paise: c.balancePaise,
         credit_limit_paise: c.creditLimitPaise,
       },
-      speakable: `${c.displayName} ka baaki ${formatINR(c.balancePaise)} hai.`,
+      speakable: `${sanitizeUntrustedText(c.displayName)} ka baaki ${formatINR(c.balancePaise)} hai.`,
       lang_hint: toLangHint(c.preferredLang),
     };
   }
@@ -135,7 +144,7 @@ export class QueryHandlers {
         stock_qty: qtyText,
         low_stock: item.stockQtyMilli <= item.reorderLevelMilli,
       },
-      speakable: `${item.displayName} ka stock ${qtyText} ${item.unit} hai.`,
+      speakable: `${sanitizeUntrustedText(item.displayName)} ka stock ${qtyText} ${item.unit} hai.`,
       lang_hint: 'hinglish',
     };
   }

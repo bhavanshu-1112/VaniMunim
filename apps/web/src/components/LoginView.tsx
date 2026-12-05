@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { loginWithPin, type AuthUser } from '../api/client.js';
 
+const DEMO_PIN_SHORTCUTS =
+  import.meta.env.VITE_ENABLE_DEMO_DRAWER === 'true' ||
+  (typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('demo') === '1');
+
 interface LoginViewProps {
   onSuccess: (user: AuthUser) => void;
 }
@@ -61,12 +66,16 @@ export function LoginView({ onSuccess }: LoginViewProps) {
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
-          <button type="button" className="btn" onClick={() => setPin('1234')}>
-            Fill Shopkeeper PIN (1234)
-          </button>
-          <button type="button" className="btn" onClick={() => setPin('9999')}>
-            Fill Owner PIN (9999)
-          </button>
+          {DEMO_PIN_SHORTCUTS && (
+            <>
+              <button type="button" className="btn" onClick={() => setPin('1234')}>
+                Fill Shopkeeper PIN (1234)
+              </button>
+              <button type="button" className="btn" onClick={() => setPin('9999')}>
+                Fill Owner PIN (9999)
+              </button>
+            </>
+          )}
         </div>
       </form>
     </section>
