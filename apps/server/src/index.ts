@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { createDbConnection } from './infrastructure/db/connection.js';
 import { seedDatabase } from './infrastructure/db/seed.js';
 import { logger } from './infrastructure/logging/logger.js';
@@ -26,6 +27,6 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown());
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await main();
 }

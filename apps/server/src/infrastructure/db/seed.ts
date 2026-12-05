@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { normalizeAlias } from '../../domain/index.js';
 import { createDbConnection, type DbConnection } from './connection.js';
 import { runMigrations } from './migrator.js';
@@ -118,7 +119,7 @@ export async function seedDatabase(conn: DbConnection): Promise<void> {
   await seedItems(conn);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const conn = await createDbConnection({
     pgliteDataDir: process.env.USE_PGLITE === 'true' ? '.pglite-data' : undefined,
   });

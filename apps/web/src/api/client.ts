@@ -1,0 +1,59 @@
+import type { UserRole } from '@vanimunim/shared';
+
+export interface AuthUser {
+  userId: string;
+  merchantId: string;
+  role: UserRole;
+  name: string;
+}
+
+export async function fetchMe(): Promise<AuthUser | null> {
+  const res = await fetch('/api/auth/me', { credentials: 'include' });
+  if (!res.ok) return null;
+  const body = (await res.json()) as { user: AuthUser };
+  return body.user;
+}
+
+export async function loginWithPin(pin: string): Promise<AuthUser> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pin }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Login failed');
+  }
+  const body = (await res.json()) as { user: AuthUser };
+  return body.user;
+}
+
+export async function logoutSession(): Promise<void> {
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+}
+
+export async function requestWsTicket(): Promise<string> {
+  const res = await fetch('/api/ws-ticket', { method: 'POST', credentials: 'include' });
+  if (!res.ok) {
+    throw new Error('Could not obtain WebSocket ticket');
+  }
+  const body = (await res.json()) as { ticket: string };
+  return body.ticket;
+}
+
+export function formatINRPaise(paise: number): string {
+  const neg = paise < 0;
+  const abs = Math.abs(Math.round(paise));
+  const whole = Math.floor(abs / 100);
+  const rem = abs % 100;
+  const grouped = whole.toLocaleString('en-IN');
+  const suffix = rem === 0 ? '' : `.${String(rem).padStart(2, '0')}`;
+  return `${neg ? '-' : ''}₹${grouped}${suffix}`;
+}
+
+export function detectTextLang(text: string): 'hi' | 'ta' | 'en' {
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  return 'en';
+}

@@ -17,10 +17,25 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'npm run preview -w apps/web -- --port 4173 --host 127.0.0.1',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: 'node apps/server/dist/index.js',
+      url: 'http://127.0.0.1:3001/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      env: {
+        PORT: '3001',
+        HOST: '127.0.0.1',
+        USE_PGLITE: 'true',
+        LIVE_ADAPTER: 'scripted',
+        CORS_ORIGIN: 'http://127.0.0.1:4173,http://localhost:4173',
+      },
+    },
+    {
+      command: 'npm run preview -w apps/web -- --port 4173 --host 127.0.0.1',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 });
