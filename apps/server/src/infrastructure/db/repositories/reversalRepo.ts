@@ -113,6 +113,7 @@ export class ReversalRepository {
   async reverseWorkflow(params: {
     merchantId: string;
     targetWorkflowId: string;
+    undoWorkflowId?: string;
     idempotencyKey: string;
     undoWindowMinutes?: number;
     nowMs?: number;
@@ -161,6 +162,15 @@ export class ReversalRepository {
         .where('merchant_id', '=', params.merchantId)
         .where('id', '=', params.targetWorkflowId)
         .execute();
+
+      if (params.undoWorkflowId) {
+        await trx
+          .updateTable('workflows')
+          .set({ state: 'COMMITTED', committed_at: new Date() })
+          .where('merchant_id', '=', params.merchantId)
+          .where('id', '=', params.undoWorkflowId)
+          .execute();
+      }
 
       const result: CommitResult = {
         workflowId: params.targetWorkflowId,

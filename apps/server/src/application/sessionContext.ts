@@ -5,6 +5,11 @@ import type {
   UserRole,
 } from '@vanimunim/shared';
 
+export interface TapConfirmationProof {
+  proposalId: string;
+  timestampMs: number;
+}
+
 export interface ToolExecutionContext {
   merchantId: string;
   sessionId: string;
@@ -13,7 +18,7 @@ export interface ToolExecutionContext {
   langHint: LanguageHint;
   toolCallId: string;
   latestUserTranscript?: { text: string; timestampMs: number } | null;
-  tapConfirmedAtMs?: number | null;
+  tapConfirmation?: TapConfirmationProof | null;
   onProposalUpdate?: (proposal: ProposalSnapshot | null) => void;
   onTimelineStep?: (step: TimelineStepEvent) => void;
 }
@@ -23,17 +28,28 @@ export interface UntrustedDbData {
   value: string;
 }
 
+export function sanitizeUntrustedText(raw: string): string {
+  let clean = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code >= 32 && code !== 127) {
+      clean += raw[i];
+    }
+  }
+  return clean.slice(0, 200);
+}
+
 export function wrapUntrustedDbText(value: string): UntrustedDbData {
-  return { __untrusted_db_data: true, value };
+  return { __untrusted_db_data: true, value: sanitizeUntrustedText(value) };
 }
 
 export const wrapUntrustedText = wrapUntrustedDbText;
 
 export function unwrapDbText(val: unknown): string {
-  if (typeof val === 'string') return val;
+  if (typeof val === 'string') return sanitizeUntrustedText(val);
   if (val && typeof val === 'object' && 'value' in val) {
     const inner = (val as { value?: unknown }).value;
-    return typeof inner === 'string' ? inner : '';
+    return typeof inner === 'string' ? sanitizeUntrustedText(inner) : '';
   }
   return '';
 }

@@ -9,33 +9,49 @@ describe('confirmationGate (100% branch coverage)', () => {
     sessionId: 'sess-1',
     state: 'AWAITING_CONFIRMATION' as const,
     readbackDeliveredAtMs: 1_000_000,
+    expiresAtMs: 2_000_000,
+    nowMs: 1_000_500,
     latestUserTranscript: null,
-    tapConfirmedAtMs: null,
+    tapConfirmation: null,
   };
 
-  it('rejects cross-merchant or cross-session proposals', () => {
+  it('rejects cross-merchant, cross-session, expired, or wrong-state proposals', () => {
     expect(() =>
       verifyConfirmationGate({ ...baseInput, workflowMerchantId: 'merchant-2' }),
     ).toThrow(/does not belong/);
     expect(() => verifyConfirmationGate({ ...baseInput, workflowSessionId: 'sess-2' })).toThrow(
       /does not belong/,
     );
-  });
-
-  it('rejects proposals not in AWAITING_CONFIRMATION or without read-back', () => {
     expect(() => verifyConfirmationGate({ ...baseInput, state: 'DRAFT' })).toThrow(
       /cannot be confirmed/,
     );
+    expect(() => verifyConfirmationGate({ ...baseInput, nowMs: 2_500_000 })).toThrow(/expired/);
     expect(() => verifyConfirmationGate({ ...baseInput, readbackDeliveredAtMs: null })).toThrow(
       /Read-back has not been delivered/,
     );
   });
 
-  it('accepts explicit tap confirmation strictly at or after read-back', () => {
-    expect(verifyConfirmationGate({ ...baseInput, tapConfirmedAtMs: 1_000_500 })).toBe('TAP');
-    expect(() => verifyConfirmationGate({ ...baseInput, tapConfirmedAtMs: 999_000 })).toThrow(
-      /Explicit user confirmation/,
-    );
+  it('accepts tap confirmation bound to matching proposalId at or after read-back', () => {
+    expect(
+      verifyConfirmationGate({
+        ...baseInput,
+        tapConfirmation: { proposalId: 'wf-1', timestampMs: 1_000_500 },
+      }),
+    ).toBe('TAP');
+
+    expect(() =>
+      verifyConfirmationGate({
+        ...baseInput,
+        tapConfirmation: { proposalId: 'wf-other', timestampMs: 1_000_500 },
+      }),
+    ).toThrow(/Explicit user confirmation/);
+
+    expect(() =>
+      verifyConfirmationGate({
+        ...baseInput,
+        tapConfirmation: { proposalId: 'wf-1', timestampMs: 999_000 },
+      }),
+    ).toThrow(/Explicit user confirmation/);
   });
 
   it('accepts affirmative transcript at or after read-back, rejects stale or negative', () => {

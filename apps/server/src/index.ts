@@ -1,15 +1,31 @@
-import Fastify from 'fastify';
-import { APP_NAME } from '@vanimunim/shared';
+import { createDbConnection } from './infrastructure/db/connection.js';
+import { seedDatabase } from './infrastructure/db/seed.js';
+import { logger } from './infrastructure/logging/logger.js';
+import { buildServerApp } from './interface/app.js';
 
-export function buildHealthApp() {
-  const app = Fastify({ logger: false });
-  app.get('/health', async () => ({ ok: true, service: APP_NAME }));
-  return app;
+export { buildServerApp } from './interface/app.js';
+
+async function main(): Promise<void> {
+  const conn = await createDbConnection({
+    pgliteDataDir: process.env.USE_PGLITE === 'true' ? '.pglite-data' : undefined,
+  });
+  await seedDatabase(conn);
+  const { app } = await buildServerApp({ conn });
+  const port = Number(process.env.PORT ?? 3001);
+  const host = process.env.HOST ?? '127.0.0.1';
+
+  await app.listen({ port, host });
+  logger.info({ port, host, isPglite: conn.isPglite }, 'VaniMunim server listening');
+
+  const shutdown = async () => {
+    await app.close();
+    await conn.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const app = buildHealthApp();
-  const port = Number(process.env.PORT ?? 3001);
-  const host = process.env.HOST ?? '127.0.0.1';
-  await app.listen({ port, host });
+  await main();
 }

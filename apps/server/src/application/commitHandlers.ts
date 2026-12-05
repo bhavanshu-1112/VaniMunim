@@ -113,12 +113,8 @@ async function commitUndoWrite(deps: CommitDeps, wf: WorkflowRecord): Promise<Wr
   await deps.revRepo.reverseWorkflow({
     merchantId: wf.merchantId,
     targetWorkflowId: String(p.targetWorkflowId),
+    undoWorkflowId: wf.id,
     idempotencyKey: `undo-${wf.id}`,
-  });
-  await deps.workflows.transitionAndMarkReadback({
-    merchantId: wf.merchantId,
-    workflowId: wf.id,
-    event: 'CONFIRM_COMMIT',
   });
   return { state: 'REVERSED', speakable: 'Pichli entry wapas (reverse) kar di gayi hai.' };
 }
@@ -161,8 +157,9 @@ export async function handleConfirmProposal(
     sessionId: ctx.sessionId,
     state: wf.state,
     readbackDeliveredAtMs: wf.readbackDeliveredAt ? wf.readbackDeliveredAt.getTime() : null,
+    expiresAtMs: wf.expiresAt ? wf.expiresAt.getTime() : null,
     latestUserTranscript: ctx.latestUserTranscript,
-    tapConfirmedAtMs: ctx.tapConfirmedAtMs,
+    tapConfirmation: ctx.tapConfirmation,
   });
 
   await deps.workflows.appendStep({
@@ -280,17 +277,28 @@ export async function ownerDecideApproval(
     };
   }
 
+  const pending = await deps.aprRepo.listPending(params.merchantId);
+  const aprTarget = pending.find((a) => a.id === params.approvalId);
+  if (!aprTarget) {
+    throw new DomainError({
+      code: 'INVALID_STATE_TRANSITION',
+      safeMessage: 'Approval is not pending.',
+    });
+  }
+  const wf = await deps.workflows.getById(params.merchantId, aprTarget.workflowId);
+  if (!wf || wf.state !== 'AWAITING_APPROVAL') {
+    throw new DomainError({
+      code: 'INVALID_STATE_TRANSITION',
+      safeMessage: 'Workflow is not awaiting approval.',
+    });
+  }
+  await executeConfirmedWrite(deps, wf, true);
   const apr = await deps.aprRepo.markApprovedRecord({
     merchantId: params.merchantId,
     approvalId: params.approvalId,
     decidedBy: params.actorUserId,
     decisionNote: params.note,
   });
-  const wf = await deps.workflows.getById(params.merchantId, apr.workflowId);
-  if (!wf) {
-    throw new DomainError({ code: 'ENTITY_NOT_FOUND', safeMessage: 'Workflow not found.' });
-  }
-  await executeConfirmedWrite(deps, wf, true);
   await deps.workflows.appendStep({
     workflowId: apr.workflowId,
     actorType: 'HUMAN',

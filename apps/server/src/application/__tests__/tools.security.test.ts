@@ -172,10 +172,18 @@ describe('tools, confirmation gate, RBAC, and injection hardening (security)', (
     expect(prop.ok).toBe(true);
     const wfId = String(prop.workflow_id);
 
+    const wrongTap = await executor.execute(
+      'confirm_proposal',
+      { proposal_id: wfId },
+      { ...baseCtx, tapConfirmation: { proposalId: 'wf-other', timestampMs: Date.now() + 200 } },
+    );
+    expect(wrongTap.ok).toBe(false);
+    expect(wrongTap.error_code).toBe('CONFIRMATION_NOT_VERIFIED');
+
     const conf = await executor.execute(
       'confirm_proposal',
       { proposal_id: wfId },
-      { ...baseCtx, tapConfirmedAtMs: Date.now() + 200 },
+      { ...baseCtx, tapConfirmation: { proposalId: wfId, timestampMs: Date.now() + 200 } },
     );
     expect(conf.ok).toBe(true);
     expect(conf.state).toBe('AWAITING_APPROVAL');

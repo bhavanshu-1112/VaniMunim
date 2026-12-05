@@ -9,8 +9,10 @@ export interface ConfirmationGateInput {
   sessionId: string;
   state: WorkflowState;
   readbackDeliveredAtMs: number | null;
+  expiresAtMs?: number | null;
+  nowMs?: number;
   latestUserTranscript?: { text: string; timestampMs: number } | null;
-  tapConfirmedAtMs?: number | null;
+  tapConfirmation?: { proposalId: string; timestampMs: number } | null;
 }
 
 function assertGatePreconditions(input: ConfirmationGateInput): number {
@@ -29,6 +31,12 @@ function assertGatePreconditions(input: ConfirmationGateInput): number {
       safeMessage: `Proposal cannot be confirmed from state ${input.state}.`,
     });
   }
+  if (input.expiresAtMs && (input.nowMs ?? Date.now()) > input.expiresAtMs) {
+    throw new DomainError({
+      code: 'CONFIRMATION_NOT_VERIFIED',
+      safeMessage: 'Proposal has expired.',
+    });
+  }
   if (input.readbackDeliveredAtMs === null) {
     throw new DomainError({
       code: 'CONFIRMATION_NOT_VERIFIED',
@@ -42,11 +50,8 @@ function assertGatePreconditions(input: ConfirmationGateInput): number {
 
 export function verifyConfirmationGate(input: ConfirmationGateInput): 'VOICE' | 'TAP' {
   const readbackAt = assertGatePreconditions(input);
-  if (
-    input.tapConfirmedAtMs !== null &&
-    input.tapConfirmedAtMs !== undefined &&
-    input.tapConfirmedAtMs >= readbackAt
-  ) {
+  const tap = input.tapConfirmation;
+  if (tap && tap.proposalId === input.workflowId && tap.timestampMs >= readbackAt) {
     return 'TAP';
   }
   const transcript = input.latestUserTranscript;

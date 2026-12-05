@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { WorkflowState, WorkflowType } from '@vanimunim/shared';
 import {
+  DomainError,
   buildLinesKey,
   transitionWorkflow,
   type DuplicateSignature,
@@ -23,6 +24,7 @@ export interface WorkflowRecord {
   createdAt: Date;
   committedAt: Date | null;
   reversedAt: Date | null;
+  expiresAt: Date | null;
 }
 
 export interface WorkflowStepInput {
@@ -99,27 +101,44 @@ export class WorkflowRepository {
     proposalPatch?: Record<string, unknown>;
     totalPaise?: number;
   }): Promise<WorkflowRecord> {
-    const current = await this.getById(params.merchantId, params.workflowId);
-    if (!current) {
-      throw new Error(`Workflow ${params.workflowId} not found`);
-    }
-    const nextState = transitionWorkflow(current.state, params.event);
-    const updated = await this.conn.db
-      .updateTable('workflows')
-      .set({
-        state: nextState,
-        ...(params.readbackText !== undefined ? { readback_text: params.readbackText } : {}),
-        ...(params.event === 'DELIVER_READBACK' ? { readback_delivered_at: new Date() } : {}),
-        ...(params.proposalPatch !== undefined
-          ? { proposal_json: JSON.stringify(params.proposalPatch) }
-          : {}),
-        ...(params.totalPaise !== undefined ? { total_paise: params.totalPaise } : {}),
-      })
-      .where('merchant_id', '=', params.merchantId)
-      .where('id', '=', params.workflowId)
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return this.mapRow(updated);
+    return this.conn.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('workflows')
+        .selectAll()
+        .where('merchant_id', '=', params.merchantId)
+        .where('id', '=', params.workflowId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!current) {
+        throw new DomainError({ code: 'ENTITY_NOT_FOUND', safeMessage: 'Workflow not found.' });
+      }
+      const nextState = transitionWorkflow(current.state, params.event);
+      const updated = await trx
+        .updateTable('workflows')
+        .set({
+          state: nextState,
+          ...(params.readbackText !== undefined ? { readback_text: params.readbackText } : {}),
+          ...(params.event === 'DELIVER_READBACK' ? { readback_delivered_at: new Date() } : {}),
+          ...(params.proposalPatch !== undefined
+            ? { proposal_json: JSON.stringify(params.proposalPatch) }
+            : {}),
+          ...(params.totalPaise !== undefined ? { total_paise: params.totalPaise } : {}),
+        })
+        .where('merchant_id', '=', params.merchantId)
+        .where('id', '=', params.workflowId)
+        .where('state', '=', current.state)
+        .returningAll()
+        .executeTakeFirst();
+
+      if (!updated) {
+        throw new DomainError({
+          code: 'INVALID_STATE_TRANSITION',
+          safeMessage: 'Workflow state changed concurrently.',
+        });
+      }
+      return this.mapRow(updated);
+    });
   }
 
   async appendStep(step: WorkflowStepInput): Promise<void> {
@@ -210,6 +229,7 @@ export class WorkflowRepository {
     created_at: Date | string;
     committed_at: Date | string | null;
     reversed_at: Date | string | null;
+    expires_at: Date | string | null;
   }): WorkflowRecord {
     const proposalJson =
       typeof row.proposal_json === 'string'
@@ -230,6 +250,7 @@ export class WorkflowRepository {
       createdAt: toDateOrNull(row.created_at) ?? new Date(),
       committedAt: toDateOrNull(row.committed_at),
       reversedAt: toDateOrNull(row.reversed_at),
+      expiresAt: toDateOrNull(row.expires_at),
     };
   }
 }
