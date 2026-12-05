@@ -19,6 +19,11 @@ export function ProposalCard({
       <h2 id="proposal-heading" style={{ marginTop: 0 }}>
         Current Proposal
       </h2>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {proposal
+          ? `Proposal status ${proposal.state}, total ${formatINRPaise(proposal.totalPaise)}`
+          : 'No active proposal'}
+      </div>
       {!proposal ? (
         <div>
           <p style={{ color: 'var(--text-muted)' }}>
@@ -48,7 +53,9 @@ export function ProposalCard({
             <ul>
               {proposal.lines.map((l) => (
                 <li key={l.itemId}>
-                  {l.quantityDisplay} {l.unit} {l.itemName} — {formatINRPaise(l.lineTotalPaise)}
+                  {l.quantityDisplay} {l.unit}{' '}
+                  <span lang={detectTextLang(l.itemName)}>{l.itemName}</span> —{' '}
+                  {formatINRPaise(l.lineTotalPaise)}
                 </li>
               ))}
             </ul>
@@ -62,7 +69,8 @@ export function ProposalCard({
             </p>
           )}
           <p>
-            <strong>Read-back:</strong> {proposal.readbackText}
+            <strong>Read-back:</strong>{' '}
+            <span lang={detectTextLang(proposal.readbackText ?? '')}>{proposal.readbackText}</span>
           </p>
           <div className="proposal-actions">
             <button
@@ -77,6 +85,8 @@ export function ProposalCard({
               type="button"
               className="btn"
               onClick={() => document.getElementById('counter-text-input')?.focus()}
+              disabled={proposal.state !== 'AWAITING_CONFIRMATION'}
+              aria-label="Correct proposal using text input"
             >
               Correct
             </button>

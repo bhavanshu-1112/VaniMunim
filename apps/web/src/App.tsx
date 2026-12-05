@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   APP_NAME,
   type AgentStatus,
@@ -11,7 +11,26 @@ import { VoiceAudioEngine } from './audio/audioEngine.js';
 import { CounterView, type CaptionLine } from './components/CounterView.js';
 import { LoginView } from './components/LoginView.js';
 
+const TimelineView = lazy(() =>
+  import('./components/TimelineView.js').then((m) => ({ default: m.TimelineView })),
+);
+const ApprovalsView = lazy(() =>
+  import('./components/ApprovalsView.js').then((m) => ({ default: m.ApprovalsView })),
+);
+
 type ActiveTab = 'counter' | 'timeline' | 'approvals' | 'dashboard' | 'statements';
+
+function classifyMicError(err: unknown): string {
+  if (err instanceof Error) {
+    if (err.message === 'NO_MIC_DEVICE' || err.name === 'NotFoundError') {
+      return 'No microphone detected. You can use the keyboard text input below.';
+    }
+    if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
+      return 'Microphone permission was denied. Allow mic access or use keyboard text input below.';
+    }
+  }
+  return 'Could not start microphone or voice stream. Use keyboard text input below.';
+}
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -20,6 +39,7 @@ export function App() {
 
   const [agentStatus, setAgentStatus] = useState<AgentStatus>('IDLE');
   const [micActive, setMicActive] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [noiseLevel, setNoiseLevel] = useState<'QUIET' | 'MODERATE' | 'HIGH'>('QUIET');
   const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
@@ -29,7 +49,9 @@ export function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const audioRef = useRef<VoiceAudioEngine | null>(null);
+  const audioMutedRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     void fetchMe().then((u) => {
@@ -62,7 +84,7 @@ export function App() {
           setProposal,
           setLastLatencyMs,
           setP50LatencyMs,
-          getAudio: () => audioRef.current,
+          getAudio: () => (audioMutedRef.current ? null : audioRef.current),
         });
       } catch {
         // ignore malformed event
@@ -108,19 +130,83 @@ export function App() {
       });
       setMicActive(true);
     } catch (err) {
-      const isNoMic = err instanceof Error && err.message === 'NO_MIC_DEVICE';
-      setMicError(
-        isNoMic
-          ? 'No microphone detected. You can use the keyboard text input below.'
-          : 'Microphone permission was denied or unavailable. Use keyboard text input below.',
-      );
+      setMicError(classifyMicError(err));
       setMicActive(false);
     }
   }
 
+  function toggleMute() {
+    if (!audioRef.current) audioRef.current = new VoiceAudioEngine();
+    const next = !audioMuted;
+    audioMutedRef.current = next;
+    setAudioMuted(next);
+    if (next) audioRef.current.flushPlayback();
+  }
+
   async function sendWsControl(msg: Record<string, unknown>) {
-    const ws = await ensureWsConnected();
-    ws.send(JSON.stringify(msg));
+    setMicError(null);
+    try {
+      const ws = await ensureWsConnected();
+      ws.send(JSON.stringify(msg));
+    } catch (err) {
+      setMicError('Connection interrupted. Please retry in a moment.');
+      throw err;
+    }
+  }
+
+  function renderMainContent() {
+    if (!authChecked) return <p>Loading session...</p>;
+    if (!user) {
+      return (
+        <LoginView
+          onSuccess={(u) => {
+            setUser(u);
+            setTimeout(() => mainRef.current?.focus(), 0);
+          }}
+        />
+      );
+    }
+    if (tab === 'counter') {
+      return (
+        <CounterView
+          agentStatus={agentStatus}
+          micActive={micActive}
+          audioMuted={audioMuted}
+          micError={micError}
+          noiseLevel={noiseLevel}
+          lastLatencyMs={lastLatencyMs}
+          p50LatencyMs={p50LatencyMs}
+          captions={captions}
+          proposal={proposal}
+          onToggleMic={() => void toggleMic()}
+          onToggleMute={toggleMute}
+          onSendText={(text) => sendWsControl({ type: 'text_input', text })}
+          onTapConfirm={(id) => void sendWsControl({ type: 'tap_confirm', proposalId: id })}
+          onTapCancel={(id) => void sendWsControl({ type: 'tap_cancel', proposalId: id })}
+          onTapUndo={() => void sendWsControl({ type: 'tap_undo' })}
+        />
+      );
+    }
+    if (tab === 'timeline') {
+      return (
+        <Suspense fallback={<p>Loading timeline...</p>}>
+          <TimelineView />
+        </Suspense>
+      );
+    }
+    if (tab === 'approvals') {
+      return (
+        <Suspense fallback={<p>Loading approvals...</p>}>
+          <ApprovalsView role={user.role} />
+        </Suspense>
+      );
+    }
+    return (
+      <section className="card">
+        <h1 style={{ marginTop: 0, fontSize: '1.4rem' }}>{tab[0]!.toUpperCase() + tab.slice(1)}</h1>
+        <p>View implemented in M8/M11.</p>
+      </section>
+    );
   }
 
   return (
@@ -160,6 +246,7 @@ export function App() {
                 void logoutSession().then(() => {
                   wsRef.current?.close();
                   setUser(null);
+                  setTimeout(() => mainRef.current?.focus(), 0);
                 });
               }}
             >
@@ -169,33 +256,8 @@ export function App() {
         )}
       </header>
 
-      <main id="main-content">
-        {!authChecked ? (
-          <p>Loading session...</p>
-        ) : !user ? (
-          <LoginView onSuccess={(u) => setUser(u)} />
-        ) : tab === 'counter' ? (
-          <CounterView
-            agentStatus={agentStatus}
-            micActive={micActive}
-            micError={micError}
-            noiseLevel={noiseLevel}
-            lastLatencyMs={lastLatencyMs}
-            p50LatencyMs={p50LatencyMs}
-            captions={captions}
-            proposal={proposal}
-            onToggleMic={() => void toggleMic()}
-            onSendText={(text) => void sendWsControl({ type: 'text_input', text })}
-            onTapConfirm={(id) => void sendWsControl({ type: 'tap_confirm', proposalId: id })}
-            onTapCancel={(id) => void sendWsControl({ type: 'tap_cancel', proposalId: id })}
-            onTapUndo={() => void sendWsControl({ type: 'tap_undo' })}
-          />
-        ) : (
-          <section className="card">
-            <h2>{tab[0]!.toUpperCase() + tab.slice(1)}</h2>
-            <p>View implemented in M6/M8.</p>
-          </section>
-        )}
+      <main id="main-content" ref={mainRef} tabIndex={-1}>
+        {renderMainContent()}
       </main>
     </div>
   );

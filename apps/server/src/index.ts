@@ -8,7 +8,7 @@ export { buildServerApp } from './interface/app.js';
 
 async function main(): Promise<void> {
   const conn = await createDbConnection({
-    pgliteDataDir: process.env.USE_PGLITE === 'true' ? '.pglite-data' : undefined,
+    pgliteDataDir: process.env.PGLITE_DATA_DIR || undefined,
   });
   await seedDatabase(conn);
   const { app } = await buildServerApp({ conn });

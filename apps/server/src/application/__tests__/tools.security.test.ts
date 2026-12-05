@@ -1,7 +1,7 @@
 import { createDbConnection, type DbConnection } from '../../infrastructure/db/connection.js';
 import { seedDatabase } from '../../infrastructure/db/seed.js';
 import { normalizeAlias } from '../../domain/index.js';
-import { ownerDecideApproval } from '../commitHandlers.js';
+import { ownerDecideApproval } from '../approvalHandlers.js';
 import { ToolExecutor } from '../toolExecutor.js';
 
 describe('tools, confirmation gate, RBAC, and injection hardening (security)', () => {

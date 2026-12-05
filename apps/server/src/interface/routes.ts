@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ownerDecideApproval } from '../application/commitHandlers.js';
+import { ownerDecideApproval } from '../application/approvalHandlers.js';
 import type { SessionManager } from '../application/sessionManager.js';
 import { DomainError, toSafeErrorPayload } from '../domain/index.js';
 import { toInt, type DbConnection } from '../infrastructure/db/connection.js';

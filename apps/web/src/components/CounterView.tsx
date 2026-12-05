@@ -13,6 +13,7 @@ export interface CaptionLine {
 interface CounterViewProps {
   agentStatus: AgentStatus;
   micActive: boolean;
+  audioMuted: boolean;
   micError: string | null;
   noiseLevel: 'QUIET' | 'MODERATE' | 'HIGH';
   lastLatencyMs: number | null;
@@ -20,7 +21,8 @@ interface CounterViewProps {
   captions: CaptionLine[];
   proposal: ProposalSnapshot | null;
   onToggleMic: () => void;
-  onSendText: (text: string) => void;
+  onToggleMute: () => void;
+  onSendText: (text: string) => Promise<void>;
   onTapConfirm: (proposalId: string) => void;
   onTapCancel: (proposalId: string) => void;
   onTapUndo: () => void;
@@ -40,20 +42,24 @@ const STATUS_LABELS: Record<AgentStatus, string> = {
 export function CounterView(props: CounterViewProps) {
   const [textInput, setTextInput] = useState('');
 
-  function submitText(e: FormEvent) {
+  async function submitText(e: FormEvent) {
     e.preventDefault();
     const trimmed = textInput.trim();
     if (!trimmed) return;
-    props.onSendText(trimmed);
-    setTextInput('');
+    try {
+      await props.onSendText(trimmed);
+      setTextInput('');
+    } catch {
+      // Error surfaced via props.micError live region
+    }
   }
 
   return (
     <div className="counter-grid">
       <section className="card" aria-labelledby="counter-heading">
-        <h2 id="counter-heading" style={{ marginTop: 0 }}>
+        <h1 id="counter-heading" style={{ marginTop: 0, fontSize: '1.4rem' }}>
           Voice Counter
-        </h2>
+        </h1>
 
         <div className="mic-row">
           <button
@@ -65,7 +71,21 @@ export function CounterView(props: CounterViewProps) {
             {props.micActive ? 'Stop Microphone' : 'Start Microphone'}
           </button>
 
-          <div aria-live="polite" className="badge" data-testid="agent-status-badge">
+          <button
+            type="button"
+            className="btn"
+            onClick={props.onToggleMute}
+            aria-pressed={props.audioMuted}
+          >
+            {props.audioMuted ? 'Unmute Audio' : 'Mute Audio'}
+          </button>
+
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="badge"
+            data-testid="agent-status-badge"
+          >
             State: {STATUS_LABELS[props.agentStatus]}
           </div>
         </div>
@@ -83,28 +103,30 @@ export function CounterView(props: CounterViewProps) {
           </span>
         </div>
 
-        {props.micError && (
-          <div
-            role="status"
-            className="card"
-            style={{
-              background: 'var(--warn-bg)',
-              color: 'var(--warn-text)',
-              marginBottom: '0.75rem',
-            }}
-          >
-            {props.micError}
-          </div>
-        )}
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {props.micError && (
+            <div
+              className="card"
+              style={{
+                background: 'var(--warn-bg)',
+                color: 'var(--warn-text)',
+                marginBottom: '0.75rem',
+              }}
+            >
+              {props.micError}
+            </div>
+          )}
+        </div>
 
-        <h3 id="captions-heading" style={{ marginBottom: '0.5rem' }}>
+        <h2 id="captions-heading" style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>
           Live Captions
-        </h3>
+        </h2>
         <div
           className="captions-log"
           role="log"
           aria-live="polite"
           aria-labelledby="captions-heading"
+          tabIndex={0}
           data-testid="captions-log"
         >
           {props.captions.length === 0 && (
@@ -121,7 +143,7 @@ export function CounterView(props: CounterViewProps) {
           ))}
         </div>
 
-        <form className="text-form" onSubmit={submitText}>
+        <form className="text-form" onSubmit={(e) => void submitText(e)}>
           <label htmlFor="counter-text-input" className="sr-only">
             Type instruction fallback
           </label>

@@ -12,7 +12,9 @@ if (hasDocker) {
 
 const env = {
   ...process.env,
-  ...(hasDocker ? {} : { USE_PGLITE: 'true', STORAGE_PROFILE: 'postgres' }),
+  ...(hasDocker
+    ? {}
+    : { USE_PGLITE: 'true', PGLITE_DATA_DIR: '.pglite-data', STORAGE_PROFILE: 'postgres' }),
 };
 
 const server = spawn('npm', ['run', 'dev', '-w', 'apps/server'], {
