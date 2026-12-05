@@ -11,7 +11,7 @@ SQL_INSTANCE="${SQL_INSTANCE:-vanimunim-pg}"
 DB_NAME="${DB_NAME:-vanimunim}"
 SA_NAME="vanimunim-run-sa"
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
-GEMINI_LIVE_MODEL="${GEMINI_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}"
+GEMINI_LIVE_MODEL="${GEMINI_LIVE_MODEL:-gemini-3.1-flash-live-preview}"
 
 echo "[deploy] Enabling required GCP APIs..."
 gcloud services enable \

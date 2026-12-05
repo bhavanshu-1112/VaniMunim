@@ -23,7 +23,7 @@ export function createLiveAdapterFromEnv(): LiveSession {
   const backend = process.env.GEMINI_BACKEND === 'api_key' ? 'api_key' : 'vertex';
   return new GeminiLiveAdapter({
     backend,
-    model: process.env.GEMINI_LIVE_MODEL ?? 'gemini-live-2.5-flash-native-audio',
+    model: process.env.GEMINI_LIVE_MODEL ?? 'gemini-3.1-flash-live-preview',
     project: process.env.GOOGLE_CLOUD_PROJECT,
     location: process.env.GOOGLE_CLOUD_LOCATION ?? 'us-central1',
     apiKey: process.env.GEMINI_API_KEY,

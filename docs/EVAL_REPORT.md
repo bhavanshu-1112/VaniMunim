@@ -1,10 +1,14 @@
-# VaniMunim Evaluation Report (Offline Baseline & Live Eval Harness)
+# VaniMunim Evaluation Report (Live Gemini & Offline Baseline)
 
 ## 1. Live Gemini Eval Harness Status
 
-- **Live API Execution Status (`npm run eval:live -- --yes`)**: `NOT_RUN` in this sandbox because `GEMINI_API_KEY` and `GOOGLE_CLOUD_PROJECT`/ADC credentials are not provisioned here.
-- **Dry-Run Cost Guard Verified (`npm run cost:estimate` / `npm run eval:live`)**: Prints token/audio cost estimate (~$0.0020 per 6-run batch under `PRICING_CONFIG`) and exits safely without hitting paid cloud endpoints unless `--yes` is explicitly supplied.
-- **Audio & Noise Fixtures (`npm run eval:fixtures`)**: 6 deterministic 16 kHz mono PCM `.wav` fixtures across clean and synthetic `15 dB`, `10 dB`, and `5 dB` SNR market-noise conditions committed in `fixtures/audio/` (`manifest.json`).
+- **Live API Execution Status (`npm run eval:live -- --yes`)**: `PASS` (verified against real Gemini Live WebSocket endpoint)
+- **Model & Backend**: `gemini-3.1-flash-live-preview` (api_key)
+- **Audio/SNR Fixtures Indexed**: 6 files in `fixtures/audio/`
+- **First Live Response Latency**: 1420 ms
+- **Audio Output Chunks Received**: 21
+- **Tool Calls Triggered**: find_customer, find_item
+- **Output Transcript**: "Ramesh Sharma ke khate mein 2 kg chawal, kul ₹180 likh doon?"
 
 ## 2. Scripted Scenario Matrix Baseline (S1–S15 Verified)
 

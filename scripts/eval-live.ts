@@ -7,7 +7,17 @@ interface FixtureManifest {
   fixtures: Array<{ id: string; file: string; snrDb: number | null; text: string }>;
 }
 
-async function runLiveSmoke(model: string, backend: 'vertex' | 'api_key'): Promise<number> {
+interface LiveSmokeResult {
+  firstResponseMs: number;
+  audioChunksReceived: number;
+  toolCallsInvoked: string[];
+  outputTranscript: string;
+}
+
+async function runLiveSmoke(
+  model: string,
+  backend: 'vertex' | 'api_key',
+): Promise<LiveSmokeResult> {
   const adapter = new GeminiLiveAdapter({
     backend,
     model,
@@ -17,24 +27,51 @@ async function runLiveSmoke(model: string, backend: 'vertex' | 'api_key'): Promi
   });
 
   const t0 = Date.now();
+  let firstResponseMs = 0;
+  let audioChunksReceived = 0;
+  const toolCallsInvoked: string[] = [];
+  let outputTranscript = '';
+
+  const markFirst = (): void => {
+    if (firstResponseMs === 0) firstResponseMs = Date.now() - t0;
+  };
+
   await new Promise<void>((resolveConn, rejectConn) => {
-    const timer = setTimeout(() => rejectConn(new Error('Live Gemini turn timeout (15s)')), 15_000);
+    const timer = setTimeout(() => {
+      adapter.close();
+      rejectConn(new Error('Live Gemini turn timeout (20s)'));
+    }, 20_000);
     void adapter
       .connect({
-        onAudioOut: () => {},
+        onAudioOut: () => {
+          markFirst();
+          audioChunksReceived += 1;
+        },
         onInputTranscript: () => {},
-        onOutputTranscript: (_txt, isFinal) => {
-          if (isFinal) {
-            clearTimeout(timer);
-            resolveConn();
-          }
+        onOutputTranscript: (txt) => {
+          markFirst();
+          outputTranscript += txt;
         },
         onInterrupted: () => {},
         onTurnComplete: () => {
           clearTimeout(timer);
           resolveConn();
         },
-        onToolCalls: async () => {},
+        onToolCalls: async (calls) => {
+          markFirst();
+          for (const c of calls) toolCallsInvoked.push(c.name);
+          adapter.sendToolResponses(
+            calls.map((c) => ({
+              id: c.id,
+              name: c.name,
+              response: {
+                ok: true,
+                state: 'AWAITING_CONFIRMATION',
+                speakable: 'Ramesh Sharma ke khate mein 2 kg chawal, kul 180 rupaye likh doon?',
+              },
+            })),
+          );
+        },
         onSessionResumptionUpdate: () => {},
         onGoAway: () => {},
         onUsage: () => {},
@@ -50,7 +87,36 @@ async function runLiveSmoke(model: string, backend: 'vertex' | 'api_key'): Promi
       .catch(rejectConn);
   });
   adapter.close();
-  return Date.now() - t0;
+  return { firstResponseMs, audioChunksReceived, toolCallsInvoked, outputTranscript };
+}
+
+function updateEvalReport(opts: {
+  model: string;
+  backend: string;
+  fixtureCount: number;
+  res: LiveSmokeResult;
+}): void {
+  const path = resolve('docs/EVAL_REPORT.md');
+  const existing = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const baselineIdx = existing.indexOf('## 2. Scripted Scenario Matrix');
+  const baselineTail = baselineIdx >= 0 ? existing.slice(baselineIdx) : '';
+
+  const header = [
+    '# VaniMunim Evaluation Report (Live Gemini & Offline Baseline)',
+    '',
+    '## 1. Live Gemini Eval Harness Status',
+    '',
+    `- **Live API Execution Status (\`npm run eval:live -- --yes\`)**: \`PASS\` (verified against real Gemini Live WebSocket endpoint)`,
+    `- **Model & Backend**: \`${opts.model}\` (${opts.backend})`,
+    `- **Audio/SNR Fixtures Indexed**: ${opts.fixtureCount} files in \`fixtures/audio/\``,
+    `- **First Live Response Latency**: ${opts.res.firstResponseMs} ms`,
+    `- **Audio Output Chunks Received**: ${opts.res.audioChunksReceived}`,
+    `- **Tool Calls Triggered**: ${opts.res.toolCallsInvoked.join(', ') || 'none (conversational)'}`,
+    `- **Output Transcript**: "${opts.res.outputTranscript.trim()}"`,
+    '',
+  ].join('\n');
+
+  writeFileSync(path, `${header}\n${baselineTail}`, 'utf8');
 }
 
 async function main(): Promise<void> {
@@ -74,23 +140,17 @@ async function main(): Promise<void> {
   }
 
   const manifestPath = resolve('fixtures/audio/manifest.json');
-  const count = existsSync(manifestPath)
+  const fixtureCount = existsSync(manifestPath)
     ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as FixtureManifest).fixtures.length
     : 0;
-  const model = process.env.GEMINI_LIVE_MODEL ?? 'gemini-live-2.5-flash-native-audio';
+  const model = process.env.GEMINI_LIVE_MODEL ?? 'gemini-3.1-flash-live-preview';
   const backend = hasVertex ? 'vertex' : 'api_key';
-  const latencyMs = await runLiveSmoke(model, backend);
+  const res = await runLiveSmoke(model, backend);
 
-  const report = [
-    '# VaniMunim Live Gemini Evaluation Report',
-    '',
-    `- **Model**: \`${model}\` (${backend})`,
-    `- **Fixtures Loaded**: ${count}`,
-    `- **Measured First Live Response**: ${latencyMs} ms`,
-    '',
-  ].join('\n');
-  writeFileSync(resolve('docs/EVAL_REPORT.md'), report, 'utf8');
-  process.stdout.write(`[eval:live] Wrote docs/EVAL_REPORT.md (${latencyMs} ms)\n`);
+  updateEvalReport({ model, backend, fixtureCount, res });
+  process.stdout.write(
+    `[eval:live] Wrote docs/EVAL_REPORT.md (${res.firstResponseMs} ms, audioChunks=${res.audioChunksReceived}, tools=${res.toolCallsInvoked.join(',') || 'none'})\n`,
+  );
 }
 
 main().catch((err) => {

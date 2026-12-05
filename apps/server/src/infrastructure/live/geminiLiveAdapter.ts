@@ -30,14 +30,17 @@ export class GeminiLiveAdapter implements LiveSession {
 
   async connect(callbacks: LiveSessionCallbacks, resumeHandle?: string): Promise<void> {
     this.callbacks = callbacks;
-    const ai =
-      this.cfg.backend === 'vertex'
-        ? new GoogleGenAI({
-            vertexai: true,
-            project: this.cfg.project,
-            location: this.cfg.location ?? 'us-central1',
-          })
-        : new GoogleGenAI({ apiKey: this.cfg.apiKey });
+    const isVertex = this.cfg.backend === 'vertex';
+    const ai = isVertex
+      ? new GoogleGenAI({
+          vertexai: true,
+          project: this.cfg.project,
+          location: this.cfg.location ?? 'us-central1',
+        })
+      : new GoogleGenAI({
+          apiKey: this.cfg.apiKey,
+          httpOptions: { apiVersion: 'v1beta' },
+        });
 
     const config: LiveConnectConfig = {
       responseModalities: [Modality.AUDIO],
@@ -47,8 +50,10 @@ export class GeminiLiveAdapter implements LiveSession {
       outputAudioTranscription: {},
       contextWindowCompression: { slidingWindow: {} },
       sessionResumption: resumeHandle
-        ? { handle: resumeHandle, transparent: true }
-        : { transparent: true },
+        ? { handle: resumeHandle, ...(isVertex ? { transparent: true } : {}) }
+        : isVertex
+          ? { transparent: true }
+          : {},
       realtimeInputConfig: {
         automaticActivityDetection: { disabled: false },
         activityHandling: ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,

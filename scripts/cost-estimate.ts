@@ -30,7 +30,7 @@ function main(): void {
   process.stdout.write(
     [
       '=== VaniMunim Live Eval Cost Estimate (Dry-Run) ===',
-      `Model: ${process.env.GEMINI_LIVE_MODEL ?? 'gemini-live-2.5-flash-native-audio'}`,
+      `Model: ${process.env.GEMINI_LIVE_MODEL ?? 'gemini-3.1-flash-live-preview'}`,
       `Scenario runs (EVAL_MAX_RUNS): ${est.scenarioRuns}`,
       `Estimated tokens/run: ${est.estInputTokensPerRun} in / ${est.estOutputTokensPerRun} audio-out`,
       `Estimated total USD: $${est.estUsd.toFixed(4)} (Budget cap SPEND_CAP_USD=${process.env.SPEND_CAP_USD ?? '15'})`,
