@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: 'http://127.0.0.1:3001',
     trace: 'on-first-retry',
   },
   projects: [
@@ -28,14 +28,8 @@ export default defineConfig({
         HOST: '127.0.0.1',
         USE_PGLITE: 'true',
         LIVE_ADAPTER: 'scripted',
-        CORS_ORIGIN: 'http://127.0.0.1:4173,http://localhost:4173',
+        CORS_ORIGIN: 'http://127.0.0.1:3001,http://localhost:3001',
       },
-    },
-    {
-      command: 'npm run preview -w apps/web -- --port 4173 --host 127.0.0.1',
-      url: 'http://127.0.0.1:4173',
-      reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
     },
   ],
 });

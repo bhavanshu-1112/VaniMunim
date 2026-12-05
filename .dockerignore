@@ -1,0 +1,13 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+.pglite-data
+playwright-report
+test-results
+coverage
+*.key
+*.pem
+*service-account*.json
+fixtures/audio/*.wav

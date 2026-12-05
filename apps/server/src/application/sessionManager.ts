@@ -4,6 +4,7 @@ import { DomainError } from '../domain/index.js';
 import type { DbConnection } from '../infrastructure/db/connection.js';
 import type { LiveSession } from '../infrastructure/live/types.js';
 import { ActiveVoiceSession } from './activeVoiceSession.js';
+import { enforceLiveSpendGuard } from './spendGuard.js';
 import { ToolExecutor } from './toolExecutor.js';
 
 export class SessionManager {
@@ -69,6 +70,7 @@ export class SessionManager {
     const handleKey = `${params.merchantId}:${params.userId}:${sessionId}`;
     const resumeHandle = this.resumptionHandles.get(handleKey);
     const live = this.createLiveAdapter();
+    await enforceLiveSpendGuard(this.executor.conn, params.merchantId, live.getMode());
     const effectiveHandle =
       live.getMode() === 'scripted' && openWf ? `proposal:${openWf.id}` : resumeHandle;
     const voiceSession = new ActiveVoiceSession({

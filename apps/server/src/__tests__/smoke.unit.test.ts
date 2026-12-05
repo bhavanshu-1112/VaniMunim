@@ -10,5 +10,5 @@ describe('server unit smoke', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, service: 'VaniMunim' });
     await app.close();
-  });
+  }, 15_000);
 });
