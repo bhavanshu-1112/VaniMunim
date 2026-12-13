@@ -18,7 +18,7 @@ const SECRET_PATTERNS = [
   { name: 'GCP Service Account JSON', regex: /"type"\s*:\s*"service_account"/g },
   {
     name: 'Generic Bearer/Secret Assignment',
-    regex: /(GEMINI_API_KEY|JWT_SECRET)\s*=\s*(?!dev-only|your_|changeme|<)[^\s'"]{16,}/g,
+    regex: /(GEMINI_API_KEY|JWT_SECRET)[ \t]*=[ \t]*(?!dev-only|your_|changeme|<)[^\s'"]{16,}/g,
   },
 ];
 

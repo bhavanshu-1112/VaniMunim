@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { loadRootEnv } from './config/env.js';
 import { createDbConnection } from './infrastructure/db/connection.js';
 import { seedDatabase } from './infrastructure/db/seed.js';
 import { logger } from './infrastructure/logging/logger.js';
@@ -30,5 +31,6 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  loadRootEnv();
   await main();
 }
